@@ -1,0 +1,10 @@
+node_modules/
+# Credenciales: nunca al repositorio
+.clasprc.json
+**/.clasprc.json
+.env
+# Textos descargados (uso personal: no se suben a GitHub)
+datos/
+*.zip
+.DS_Store
+Thumbs.db

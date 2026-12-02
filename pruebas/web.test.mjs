@@ -1,0 +1,218 @@
+// La web (Index.html) y el panel (Panel.html) en un navegador simulado (jsdom) con un google.script falso.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'app', 'src');
+const espera = (ms = 0) => new Promise(r => setTimeout(r, ms));
+
+const PASAJES = [
+  { n: 1, id: 11, obra: 1, orden: 1, titulo: 'La ciudad de Dios', slug: 'cdd', categoria: 'Dogmáticas', seccion: 'Libro X · Capítulo 5', numero: '1', texto: 'Cristo es a la vez sacerdote y sacrificio.' },
+  { n: 2, id: 13, obra: 1, orden: 3, titulo: 'La ciudad de Dios', slug: 'cdd', categoria: 'Dogmáticas', seccion: 'Libro X · Capítulo 20', numero: '', texto: 'El sacerdocio de Cristo según el orden de Melquisedec.' },
+  { n: 3, id: 31, obra: 3, orden: 3, titulo: 'Sermones', slug: 'discorsi', categoria: 'Homiléticas', seccion: 'Sermón 340', numero: '1', texto: 'Para vosotros soy obispo, oficio sacerdotal.' }
+];
+
+function ficha(nombre, alias, propietario = false) {
+  return {
+    tipo: 'ficha', consulta: alias || nombre, alias: alias || '',
+    entrada: { clave: nombre.toLowerCase(), nombre, descripcion: 'Mediación de Cristo.', terminos: ['sacerdocio', 'sacerdote', 'sacerdotal'], latin: ['sacerdotium'],
+      relacionados: [{ nombre: 'Sacrificio', ficha: true }, { nombre: 'Obispo', ficha: false }] },
+    sintesis: { resumen: 'Cristo es el único sacerdote [1].', apartados: [{ titulo: 'Cristo', texto: 'Sacerdote y víctima [1, 2].\n\nY los fieles [3].' }], claves: [1], limites: 'Faltan pasajes sobre el sacerdocio de los obispos.' },
+    pasajes: PASAJES, creada: Date.now(), modelo: 'm', puedeGenerar: propietario
+  };
+}
+
+function resultados(consulta, { propietario = false, modo = 'diccionario' } = {}) {
+  return { tipo: 'resultados', modo, consulta, clave: consulta.toLowerCase(), concepto: null, terminos: [consulta], total: 7,
+    pasajes: PASAJES.map(p => ({ ...p, texto: p.texto + ' ' + consulta })), pendiente: !propietario && modo === 'diccionario', puedeGenerar: propietario };
+}
+
+async function abrirWeb({ codigo = 'ana123', propietario = false, ubicacion = {} } = {}) {
+  const html = readFileSync(join(SRC, 'Index.html'), 'utf8')
+    .replace("<?!= incluir_('Comun') ?>", readFileSync(join(SRC, 'Comun.html'), 'utf8'))
+    .replace('<?!= urlPublica ?>', JSON.stringify('https://script.google.com/macros/s/X/exec'));
+  const llamadas = [];
+
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://n-x.googleusercontent.com/userCodeAppPanel',
+    beforeParse(w) {
+      if (codigo) w.localStorage.setItem('augustinus_codigo', JSON.stringify(codigo));
+      w.scrollTo = () => {};
+      w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.URL.createObjectURL = () => 'blob:x';
+      w.URL.revokeObjectURL = () => {};
+      w.navigator.clipboard = { writeText: async t => { w.__copiado = t; } };
+      w.history.back = () => {};
+      w.google = { script: {
+        get run() {
+          let ok = () => {}, ko = () => {};
+          const cadena = new Proxy({}, { get(_, prop) {
+            if (prop === 'withSuccessHandler') return f => { ok = f; return cadena; };
+            if (prop === 'withFailureHandler') return f => { ko = f; return cadena; };
+            return (...args) => {
+              llamadas.push([prop, ...args]);
+              setTimeout(() => {
+                if (prop === 'webEntrar') ok({ respuestasNuevas: 0, propietario, nombre: 'X' });
+                else if (prop === 'webEntradas') ok([{ clave: 'sacerdocio', nombre: 'Sacerdocio', descripcion: 'd', pasajes: 3 }, { clave: 'gracia', nombre: 'Gracia', descripcion: 'd', pasajes: 9 }]);
+                else if (prop === 'webDiccionario') {
+                  const q = args[1];
+                  if (/^sacerd/i.test(q) && args[2] !== 'texto') ok(ficha('Sacerdocio', /sacerdotal/i.test(q) ? q : '', propietario));
+                  else ok(resultados(q, { propietario, modo: args[2] }));
+                }
+                else if (prop === 'webGenerarFicha') propietario ? ok(ficha('Gracia', '', true)) : ko(new Error('Solo el propietario puede preparar fichas.'));
+                else if (prop === 'webLeer') ok({ obra: { id: args[1], titulo: 'La ciudad de Dios', categoria: 'Dogmáticas', tomo: '16' }, total: 40, desde: args[2],
+                  parrafos: Array.from({ length: args[3] }, (_, i) => ({ id: i, orden: args[2] + i, seccion: 'Libro X', numero: '', texto: 'Texto del párrafo ' + (args[2] + i) + ' sobre el sacerdote.' })) });
+                else if (prop === 'webObras') ok([{ id: 1, slug: 'cdd', titulo: 'La ciudad de Dios', categoria: 'Dogmáticas', tomo: '16, 17', parrafos: 2000 },
+                  { id: 2, slug: 'confessioni', titulo: 'Las Confesiones', categoria: 'Autobiográficas', tomo: '2', parrafos: 500 }]);
+                else if (prop === 'webIndiceObra') ok(Array.from({ length: 20 }, (_, i) => ({ s: 'Libro ' + (i + 1), o: i * 10 + 1 })));
+                else if (prop === 'webMisSugerencias') ok([]);
+                else ko(new Error('sin simular: ' + prop));
+              }, 3);
+            };
+          } });
+          return cadena;
+        },
+        history: { push() {}, replace() {}, setChangeHandler() {} },
+        url: { getLocation(f) { f({ parameter: ubicacion, parameters: {}, hash: '' }); } }
+      } };
+    }
+  });
+  await espera(40);
+  const w = dom.window;
+  return { w, d: w.document, llamadas, buscar: async (q) => { w.document.getElementById('q').value = q; w.document.getElementById('btn-buscar').click(); await espera(60); } };
+}
+
+test('lectora: portada con el índice, búsqueda sin ficha anotada como pendiente y nunca prepara fichas', async () => {
+  const { d, llamadas, buscar } = await abrirWeb();
+  assert.match(d.querySelector('h1').textContent, /Diccionario/);
+  assert.deepEqual([...d.querySelectorAll('.entrada-chip')].map(b => b.firstChild.textContent), ['Gracia', 'Sacerdocio']);
+
+  await buscar('gracia');
+  assert.match(d.getElementById('resultado').textContent, /Ha quedado anotada/);
+  assert.match(d.getElementById('resultado').textContent, /7 párrafos con «gracia»/);
+  assert.equal(d.querySelectorAll('.obra-grupo').length, 2, 'agrupados por obra');
+  assert.ok(!llamadas.some(l => l[0] === 'webGenerarFicha'));
+  assert.ok(d.querySelector('mark'), 'resalta los términos');
+});
+
+test('ficha: síntesis con citas que abren el párrafo en su contexto, alias y entradas relacionadas', async () => {
+  const { w, d, llamadas, buscar } = await abrirWeb();
+  await buscar('sacerdotal');
+  const r = d.getElementById('resultado');
+  assert.equal(r.querySelector('h1').textContent, 'Sacerdocio');
+  assert.match(r.querySelector('.alias').textContent, /Has buscado «sacerdotal»/);
+  assert.equal(r.querySelectorAll('.sintesis button.cita').length, 4, '[1] + [1, 2] + [3]');
+  assert.equal(r.querySelectorAll('.sintesis p').length, 3, 'los párrafos del apartado se respetan');
+  assert.match(r.querySelector('.limites').textContent, /obispos/);
+  assert.ok(r.querySelector('.relacionados .chip.con-ficha'));
+  assert.equal(r.querySelectorAll('.pasaje.clave').length, 1);
+
+  r.querySelectorAll('.sintesis button.cita')[2].click(); // [2] → orden 3 de la obra 1
+  await espera(40);
+  const leer = llamadas.filter(l => l[0] === 'webLeer').pop();
+  assert.deepEqual(leer.slice(2), [1, 1, 5], 'abre dos párrafos antes');
+  assert.equal(d.querySelector('#lector-texto p.destacado').dataset.orden, '3');
+  assert.ok(d.querySelector('#lector-texto mark'));
+
+  d.querySelector('.lector-herr .btn.sec.peq').click(); // Copiar cita
+  await espera(10);
+  assert.match(w.__copiado, /^«Texto del párrafo 3 sobre el sacerdote\.» \(San Agustín, La ciudad de Dios, Libro X\)$/);
+
+  w.cerrarHoja();
+  w.descargarFicha();
+  assert.match(d.getElementById('barra-descarga').textContent, /Descargar en Word/);
+  w.copiarFicha();
+  await espera(10);
+  assert.match(w.__copiado, /^SACERDOCIO/);
+  assert.match(w.__copiado, /PASAJES CITADOS\n\[1\] San Agustín, La ciudad de Dios, Libro X · Capítulo 5, n\. 1/);
+});
+
+test('propietario: la ficha se prepara sola la primera vez y luego se muestra', async () => {
+  const { d, llamadas, buscar } = await abrirWeb({ codigo: 'pyo456', propietario: true });
+  assert.match(d.getElementById('cab-estado').textContent, /propietario/);
+  await buscar('gracia');
+  assert.ok(llamadas.some(l => l[0] === 'webGenerarFicha' && l[2] === 'gracia'));
+  await espera(40);
+  assert.equal(d.querySelector('#resultado h1').textContent, 'Gracia');
+  assert.ok([...d.querySelectorAll('#resultado .btn')].some(b => /Rehacer con Gemini/.test(b.textContent)));
+  assert.match(d.querySelector('.tostada').textContent, /Ficha preparada/);
+
+  // Repetir la búsqueda no vuelve a pedir nada (ni al servidor ni a Gemini).
+  const antes = llamadas.length;
+  await buscar('Gracia');
+  assert.equal(llamadas.length, antes);
+});
+
+test('palabras exactas y enlace directo …?q=', async () => {
+  const { d, llamadas } = await abrirWeb({ ubicacion: { q: 'corazón inquieto', modo: 'texto' } });
+  await espera(60);
+  const ultima = llamadas.filter(l => l[0] === 'webDiccionario').pop();
+  assert.deepEqual(ultima.slice(2), ['corazón inquieto', 'texto']);
+  assert.ok(!/anotada/.test(d.getElementById('resultado').textContent));
+  assert.equal(d.querySelectorAll('.segmentos button')[1].getAttribute('aria-pressed'), 'true');
+});
+
+test('obras: por categorías, índice con filtro y lectura desde una sección', async () => {
+  const { w, d, llamadas } = await abrirWeb();
+  w.ir('obras');
+  await espera(40);
+  assert.deepEqual([...d.querySelectorAll('h2.seccion')].map(h => h.firstChild.textContent), ['Autobiográficas', 'Dogmáticas']);
+  d.getElementById('filtro-obras').value = 'ciudad';
+  d.getElementById('filtro-obras').dispatchEvent(new w.Event('input'));
+  assert.equal(d.querySelectorAll('.obra-fila').length, 1);
+
+  d.querySelector('.obra-fila').click();
+  await espera(40);
+  assert.equal(d.querySelectorAll('.indice-sec').length, 20);
+  d.getElementById('filtro-indice').value = 'libro 1';
+  d.getElementById('filtro-indice').dispatchEvent(new w.Event('input'));
+  assert.equal(d.querySelectorAll('.indice-sec').length, 11, 'Libro 1 y Libro 10-19');
+  d.querySelectorAll('.indice-sec')[1].click(); // «Libro 10», que empieza en el párrafo 91
+  await espera(40);
+  assert.deepEqual(llamadas.filter(l => l[0] === 'webLeer').pop().slice(2), [1, 89, 5]);
+  assert.equal(d.querySelector('#lector-texto p.destacado').dataset.orden, '91');
+});
+
+test('sin código: pide el código y no muestra la barra', async () => {
+  const { d } = await abrirWeb({ codigo: '' });
+  assert.match(d.querySelector('h1').textContent, /Acceso/);
+  assert.ok(d.getElementById('nav').classList.contains('oculto'));
+});
+
+test('panel: pestaña Diccionario con pendientes, fichas y preparar', async () => {
+  const html = readFileSync(join(SRC, 'Panel.html'), 'utf8').replace("<?!= incluir_('Comun') ?>", readFileSync(join(SRC, 'Comun.html'), 'utf8'));
+  const llamadas = [];
+  const DATOS = { dias: 30, generado: Date.now(), lectores: [{ nombre: 'Yo (propietario)', rol: 'propietario', correo: '', alta: '', codigo: 'p1', entradas: 1, busquedas: 2, lecturas: 3, fichas: 4, acciones: 10, dispositivos: [], ultima: Date.now() }],
+    totales: { lectores: 1, activos: 1, acciones: 10, busquedas: 2, lecturas: 3, fichas: 4 }, serie: [{ dia: '2026-12-01', n: 3 }], topBusquedas: [], topObras: [], eventos: [], pendientes: [], resueltas: [], sugerencias: [], correoDisponible: 90 };
+  const DICC = { generado: Date.now(), avisos: ['Faltan 10 vectores'], config: { neon: true, gemini: true, fichasDia: 30, modeloFicha: 'm', propietarios: 1 },
+    estadisticas: { obras: 120, parrafos: 50000, vectores: 49990, conceptos: 3, fichas: 2, pendientes: 1, bytes: 400e6 },
+    pendientes: [{ clave: 'gracia', consulta: 'Gracia', veces: 3, lectores: ['Ana'], ultima: Date.now() }],
+    fichas: [{ clave: 'sacerdocio', nombre: 'Sacerdocio', pasajes: 80, consultas: 5, creada: Date.now() }] };
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+    w.scrollTo = () => {};
+    w.google = { script: { get run() {
+      let ok = () => {};
+      const c = new Proxy({}, { get(_, prop) {
+        if (prop === 'withSuccessHandler') return f => { ok = f; return c; };
+        if (prop === 'withFailureHandler') return () => c;
+        return (...args) => { llamadas.push([prop, ...args]); setTimeout(() => ok(prop === 'panelDatos' ? DATOS : prop === 'panelDiccionario' ? DICC : { entrada: { nombre: 'Gracia' }, pasajes: [1, 2] }), 3); };
+      } });
+      return c;
+    } } };
+  } });
+  await espera(40);
+  const { window: w } = dom, d = w.document;
+  assert.match(d.querySelector('.rejilla').textContent, /fichas preparadas/);
+  assert.equal(d.getElementById('insignia-dicc').textContent, '1');
+
+  d.querySelector('button[data-vista="diccionario"]').click();
+  await espera(20);
+  assert.match(d.getElementById('vista').textContent, /Faltan 10 vectores/);
+  assert.match(d.getElementById('vista').textContent, /Pendientes/);
+  d.querySelector('button[data-accion="generarFicha"][data-q="Gracia"]').click();
+  await espera(40);
+  assert.ok(llamadas.some(l => l[0] === 'panelGenerarFicha' && l[1] === 'Gracia'));
+});

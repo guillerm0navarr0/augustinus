@@ -1,0 +1,208 @@
+// El diccionario completo contra un Postgres de verdad (PGlite + pgvector), con Gemini simulado:
+// lectores sin Gemini, propietario con Gemini, pendientes, alias, tope diario, lectura y panel.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { cargarProyecto } from './apps-script.mjs';
+import { crearPostgres, ESQUEMA } from './pg-sincrono.mjs';
+import { OBRAS, vectorFalso, geminiFalso } from './corpus.mjs';
+
+let pg;
+const igual = (a, b, m) => assert.equal(JSON.stringify(a), JSON.stringify(b), m); // los arrays vienen de otro «mundo» (vm)
+const INVITADOS = JSON.stringify({
+  ana123: { nombre: 'Ana', correo: 'ana@correo.es', alta: '2026-12-01' },
+  pyo456: { nombre: 'Yo (propietario)', rol: 'propietario', alta: '2026-12-01' }
+});
+
+before(() => {
+  pg = crearPostgres();
+  pg.ejecutar(ESQUEMA);
+  for (const o of OBRAS) {
+    const id = pg.consulta('insert into obras (slug, titulo, categoria, tomo, url, orden, parrafos) values ($1,$2,$3,$4,$5,$6,$7) returning id',
+      [o.slug, o.titulo, o.categoria, o.tomo, o.url, o.orden, o.parrafos.length])[0].id;
+    o.parrafos.forEach((p, i) => {
+      const v = vectorFalso('title: ' + o.titulo + ' · ' + p.seccion + ' | text: ' + p.texto);
+      const n = Math.sqrt(v.reduce((s, x) => s + x * x, 0));
+      pg.consulta('insert into parrafos (obra_id, orden, seccion, numero, texto, embedding) values ($1,$2,$3,$4,$5,$6::halfvec)',
+        [Number(id), i + 1, p.seccion, p.numero || null, p.texto, '[' + v.map(x => x / n).join(',') + ']']);
+    });
+  }
+});
+
+after(() => pg && pg.cerrar());
+
+function proyecto(extra = {}) {
+  const gemini = [];
+  const peticionesNeon = [];
+  const p = cargarProyecto('app', {
+    propiedades: { LECTURA_INVITADOS: INVITADOS, ...(extra.propiedades || {}) },
+    responder: peticion => {
+      if (/\/sql$/.test(peticion.url)) { peticionesNeon.push(peticion); return pg.responderNeon(peticion); }
+      if (/generativelanguage/.test(peticion.url)) return geminiFalso(gemini)(peticion);
+      throw new Error('Petición inesperada: ' + peticion.url);
+    }
+  });
+  return { p, gemini, peticionesNeon };
+}
+
+const LECTORA = 'ana123|iPhone';
+const DUENO = 'pyo456|Mac';
+
+test('conexión: Neon por HTTPS al host directo, con la cadena en la cabecera', () => {
+  const { p, peticionesNeon } = proyecto();
+  p.ctx.webObras(LECTORA);
+  const r = peticionesNeon[0];
+  assert.equal(r.url, 'https://ep-prueba-123.eu-central-1.aws.neon.tech/sql', 'sin «-pooler»');
+  assert.match(r.headers['Neon-Connection-String'], /^postgresql:\/\/yo:secreto@ep-prueba-123\.eu-central-1/);
+  assert.ok(!JSON.stringify(p.ctx.webObras(LECTORA)).includes('secreto'), 'la clave nunca sale a la web');
+});
+
+test('lectora sin ficha: párrafos por palabras, queda pendiente y NO se usa Gemini', () => {
+  const { p, gemini } = proyecto();
+  const r = p.ctx.webDiccionario(LECTORA, 'Sacerdocio', 'diccionario');
+  assert.equal(r.tipo, 'resultados');
+  assert.equal(r.puedeGenerar, false);
+  assert.equal(r.pendiente, true);
+  assert.ok(r.pasajes.length >= 1);
+  assert.ok(r.pasajes.every(x => /sacerdoci/i.test(x.texto)));
+  assert.equal(gemini.length, 0, 'ni una llamada a Gemini');
+
+  p.ctx.webDiccionario('ana123|Android', 'sacerdocio', 'diccionario');
+  const pend = pg.consulta("select veces, lectores from pendientes where clave = 'sacerdocio'")[0];
+  assert.equal(pend.veces, '2');
+  assert.equal(pend.lectores, '{"Ana"}');
+
+  assert.throws(() => p.ctx.webGenerarFicha(LECTORA, 'sacerdocio'), /Solo el propietario/);
+  assert.equal(gemini.length, 0);
+  assert.throws(() => p.ctx.webDiccionario('falso|x', 'gracia'), /incorrecto/);
+});
+
+test('búsqueda por palabras exactas: sin tildes ni mayúsculas, y sin pendientes', () => {
+  const { p } = proyecto();
+  const r = p.ctx.webDiccionario(LECTORA, 'CORAZON inquieto', 'texto');
+  assert.equal(r.modo, 'texto');
+  assert.equal(r.total, 1);
+  assert.match(r.pasajes[0].texto, /corazón está inquieto/);
+  assert.equal(r.pasajes[0].titulo, 'Las Confesiones');
+  assert.equal(pg.consulta("select count(*) as n from pendientes where clave like 'corazon%'")[0].n, '0');
+});
+
+test('propietario: prepara la ficha con Gemini, se guarda y la ven todos (también por un alias)', () => {
+  const { p, gemini } = proyecto();
+
+  const r0 = p.ctx.webDiccionario(DUENO, 'sacerdocio', 'diccionario');
+  assert.equal(r0.tipo, 'resultados');
+  assert.equal(r0.puedeGenerar, true);
+  assert.equal(r0.pendiente, false, 'lo que buscas tú no queda pendiente');
+
+  const f = p.ctx.webGenerarFicha(DUENO, 'sacerdocio');
+  assert.equal(f.tipo, 'ficha');
+  assert.equal(f.entrada.nombre, 'Sacerdocio');
+  assert.ok(gemini.some(g => /:batchEmbedContents$/.test(g.url)), 'vector de la consulta');
+  assert.equal(gemini.filter(g => /:generateContent$/.test(g.url)).length, 2, 'concepto + síntesis');
+
+  // Párrafos: los de palabras y los de significado, con el más claro arriba.
+  assert.ok(f.pasajes.length >= 4);
+  assert.ok(f.pasajes.some(x => /Melquisedec/.test(x.texto)));
+  assert.ok(f.pasajes.some(x => /ungidos/.test(x.texto)));
+  igual(f.pasajes.map(x => x.n), f.pasajes.map((_, i) => i + 1));
+
+  // Síntesis limpia: [99] no existe → fuera; apartado vacío → fuera; claves válidas.
+  assert.match(f.sintesis.apartados[0].texto, /\[1\]\.$/);
+  assert.equal(f.sintesis.apartados.length, 2);
+  igual(f.sintesis.claves, [1, 2]);
+
+  // Guardado y fuera de pendientes.
+  assert.equal(pg.consulta("select count(*) as n from pendientes where clave = 'sacerdocio'")[0].n, '0');
+  const alias = pg.consulta("select alias from conceptos where clave = 'sacerdocio'")[0].alias;
+  assert.match(alias, /sacerdotal/);
+
+  // Una lectora, ahora: ficha al momento, sin Gemini; y por «sacerdotal» llega a la misma entrada.
+  const { p: p2, gemini: g2 } = proyecto();
+  const l1 = p2.ctx.webDiccionario(LECTORA, 'sacerdocio', 'diccionario');
+  assert.equal(l1.tipo, 'ficha');
+  assert.equal(l1.puedeGenerar, false);
+  const l2 = p2.ctx.webDiccionario(LECTORA, 'Sacerdotal', 'diccionario');
+  assert.equal(l2.tipo, 'ficha');
+  assert.equal(l2.alias, 'Sacerdotal');
+  assert.equal(l2.pasajes.length, f.pasajes.length);
+  assert.equal(g2.length, 0);
+  assert.equal(pg.consulta("select consultas from fichas where clave = 'sacerdocio'")[0].consultas, '2');
+
+  const entradas = p2.ctx.webEntradas(LECTORA);
+  igual(entradas.map(e => e.nombre), ['Sacerdocio']);
+  assert.equal(entradas[0].pasajes, f.pasajes.length);
+});
+
+test('tope diario de fichas y fallo de Gemini sin dejar nada a medias', () => {
+  const { p } = proyecto({ propiedades: { AUGUSTINUS_FICHAS_DIA: '1' } });
+  p.ctx.webGenerarFicha(DUENO, 'gracia');
+  assert.throws(() => p.ctx.webGenerarFicha(DUENO, 'caridad'), /máximo de 1 fichas/);
+  assert.equal(pg.consulta("select count(*) as n from fichas where clave = 'caridad'")[0].n, '0');
+});
+
+test('leer: párrafos de una obra en orden, con su sección, e índice de secciones', () => {
+  const { p } = proyecto();
+  const obras = p.ctx.webObras(LECTORA);
+  igual(obras.map(o => o.slug), ['confessioni', 'cdd', 'discorsi'], 'en el orden de la web');
+  const cdd = obras.find(o => o.slug === 'cdd');
+
+  const r = p.ctx.webLeer(LECTORA, cdd.id, 2, 2);
+  assert.equal(r.obra.titulo, 'La ciudad de Dios');
+  assert.equal(r.total, 5);
+  igual(r.parrafos.map(x => x.orden), [2, 3]);
+  assert.equal(r.parrafos[1].seccion, 'Libro X · Capítulo 20');
+
+  const indice = p.ctx.webIndiceObra(LECTORA, cdd.id);
+  assert.equal(indice.length, 5);
+  igual(indice[0], { s: 'Libro X · Capítulo 5', o: 1 });
+  assert.throws(() => p.ctx.webLeer(LECTORA, 999, 1, 5), /No se pudo/);
+});
+
+test('panel: solo tú; cifras, pendientes, borrar ficha y código de propietario', () => {
+  const { p } = proyecto();
+  assert.throws(() => p.ctx.panelDiccionario(), /propietario/);
+  assert.throws(() => p.ctx.panelGenerarFicha('fe'), /propietario/);
+
+  p.ctx.webDiccionario(LECTORA, 'retórica', 'diccionario');
+  p.ctx.__propietario = true;
+  const d = p.ctx.panelDiccionario();
+  assert.equal(d.estadisticas.obras, 3);
+  assert.equal(d.estadisticas.parrafos, 12);
+  assert.equal(d.estadisticas.vectores, 12);
+  assert.ok(d.pendientes.some(x => x.clave === 'retorica'));
+  assert.ok(d.fichas.length >= 1);
+
+  p.ctx.panelDescartarPendiente('Retórica');
+  assert.ok(!p.ctx.panelDiccionario().pendientes.some(x => x.clave === 'retorica'));
+
+  // (el Gemini de prueba siempre contesta «Sacerdocio», así que la ficha de «gracia» se guardó como Sacerdocio)
+  const borradas = p.ctx.panelBorrarFicha('sacerdocio');
+  assert.equal(borradas.borradas, 1);
+
+  const c = p.ctx.panelCrearMiCodigo();
+  assert.match(c.codigo, /^p[0-9a-f]{17}$/);
+  p.ctx.__propietario = false;
+  assert.equal(p.ctx.webEntrar(c.codigo + '|x').propietario, true);
+  assert.equal(p.ctx.webEntrar(LECTORA).propietario, false);
+});
+
+test('todas las funciones públicas están protegidas (como auditarFunciones)', () => {
+  const { p } = proyecto();
+  const libres = new Set(p.evaluar('FUNCIONES_LIBRES_'));
+  const sinProteger = Object.keys(p.ctx).filter(k => {
+    const f = p.ctx[k];
+    return typeof f === 'function' && !/_$/.test(k) && !libres.has(k) && !f.protegida_;
+  });
+  igual(sinProteger, []);
+  assert.throws(() => p.ctx.probarConexionGemini(), /propietario/, 'nadie puede gastar Gemini desde fuera');
+  assert.throws(() => p.ctx.medirBusqueda(), /propietario/);
+});
+
+test('a un lector no se le enseñan errores internos; a ti sí', () => {
+  const roto = cargarProyecto('app', {
+    propiedades: { LECTURA_INVITADOS: INVITADOS },
+    responder: () => ({ getResponseCode: () => 400, getContentText: () => JSON.stringify({ message: 'relation "obras" does not exist' }) })
+  });
+  assert.throws(() => roto.ctx.webObras(LECTORA), /^Error: No se pudo completar la operación/);
+  assert.throws(() => roto.ctx.webObras(DUENO), /does not exist/);
+});

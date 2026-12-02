@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<!-- AUGUSTINUS 1.0 · Diccionario de san Agustín. Estilos y utilidades comunes en Comun.html. -->
+<?!= incluir_('Comun') ?>
+<style>
+  /* Indicador de actividad en la cabecera */
+  header.cab::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--verde), transparent);
+    background-size: 40% 100%; background-repeat: no-repeat; opacity: 0; transition: opacity .25s;
+  }
+  body:has(#vista .girador) header.cab::after, body:has(#vista .esqueleto) header.cab::after,
+  body:has(.hoja.visible .girador) header.cab::after { opacity: 1; animation: barrido 1.2s ease-in-out infinite; }
+  @keyframes barrido { 0% { background-position: -50% 0; } 100% { background-position: 150% 0; } }
+
+  #vista > * { animation: subir .45s var(--ease) both; }
+  header.cab .logo { width: 38px; height: 38px; flex: none; border-radius: 10px; box-shadow: var(--sombra); }
+  .btn-atras { padding: 0 12px 0 8px; }
+  .btn-atras svg { width: 18px; height: 18px; }
+  .buscador { display: flex; gap: 8px; }
+  .buscador input { flex: 1; font-size: 17px; border-radius: 14px; box-shadow: var(--sombra); }
+  mark { background: var(--marca); color: inherit; border-radius: 4px; padding: 0 2px; }
+  nav.barra button { position: relative; }
+  .punto { position: absolute; top: 6px; left: calc(50% + 7px); width: 9px; height: 9px; border-radius: 50%; background: var(--rojo); box-shadow: 0 0 0 2px var(--papel); }
+
+  /* Portada: índice del diccionario */
+  .letra { font-family: var(--serif); font-weight: 700; color: var(--oro); font-size: 13px; letter-spacing: .08em; margin: 14px 0 4px; }
+  .entradas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .entrada-chip { border: 1px solid var(--borde-oro); background: var(--oro-claro); color: var(--tinta); border-radius: 999px; padding: 6px 13px; font-size: 14px; cursor: pointer; }
+  .entrada-chip small { color: var(--suave); margin-left: 4px; }
+  .sugerencias .chip { font-size: 14px; padding: 7px 13px; }
+
+  /* Ficha */
+  .ficha-tipo { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--oro); margin-top: 20px; }
+  .ficha h1.titulo { margin-top: 4px; }
+  .alias { font-size: 13px; color: var(--suave); background: var(--segmento); border-radius: 10px; padding: 6px 10px; margin: 6px 0 10px; }
+  .terminos { font-size: 13px; color: var(--suave); line-height: 1.6; margin: -6px 0 14px; }
+  .terminos b { color: var(--tinta); font-weight: 600; }
+  .terminos i { font-family: var(--lectura-fuente); }
+  .sintesis { padding: 18px 20px; }
+  .sintesis .resumen { font-size: calc(var(--lectura) + 1px); font-weight: 500; }
+  .sintesis h2 { font-family: var(--serif); font-size: 18px; margin: 1.3em 0 .4em; letter-spacing: -.005em; }
+  .sintesis p { margin: 0 0 .8em; }
+  .limites { font-size: 13px; color: var(--aviso); background: var(--aviso-claro); border: 1px solid var(--borde-aviso); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+  button.cita {
+    font: 700 11px var(--sans); color: var(--verde); background: var(--verde-claro); border: 1px solid var(--borde-verde);
+    border-radius: 6px; padding: 0 5px; margin: 0 1px; vertical-align: 2px; cursor: pointer; min-width: 22px; line-height: 17px;
+  }
+  .legible { font-family: var(--lectura-fuente); font-size: var(--lectura); line-height: 1.7; overflow-wrap: anywhere; }
+  .legible p { margin: 0 0 .85em; text-wrap: pretty; }
+  .generando { display: flex; gap: 12px; align-items: center; border: 1px solid var(--borde-oro); background: var(--oro-claro); border-radius: var(--radio); padding: 14px 16px; margin: 14px 0; font-size: 14px; }
+  .generando b { display: block; font-size: 15px; }
+
+  /* Pasajes agrupados por obra */
+  .obra-grupo { padding: 14px 16px 6px; }
+  .obra-titulo { font-family: var(--serif); font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .obra-meta { font-size: 12px; color: var(--suave); margin-top: 2px; }
+  .pasaje { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--linea); cursor: pointer; }
+  .pasaje:first-of-type { margin-top: 8px; }
+  .pasaje:active { opacity: .7; }
+  .pasaje .pg { flex: none; min-width: 36px; height: fit-content; font-size: 12px; font-weight: 700; color: var(--verde); background: var(--verde-claro); border-radius: 8px; padding: 3px 6px; text-align: center; }
+  .pasaje .sec { font-size: 12px; color: var(--suave); margin-bottom: 2px; }
+  .pasaje .sn { font-family: var(--lectura-fuente); font-size: 15.5px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .pasaje.clave .pg { background: var(--verde); color: var(--texto-sobre-color); }
+  .mas-obra { color: var(--verde); font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px 0 10px; border-top: 1px solid var(--linea); }
+  .relacionados .chip.con-ficha { background: var(--oro-claro); border-color: var(--borde-oro); }
+
+  /* Obras */
+  .obra-fila { display: flex; gap: 10px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--linea); cursor: pointer; }
+  .obra-fila:first-child { border-top: none; }
+  .obra-fila .t { flex: 1; font-family: var(--serif); font-size: 15.5px; }
+  .obra-fila .n { font-size: 12px; color: var(--suave); white-space: nowrap; }
+  .indice-sec { padding: 9px 2px; border-top: 1px solid var(--linea); cursor: pointer; font-size: 14.5px; }
+
+  /* Hoja deslizante y lector */
+  .velo { position: fixed; inset: 0; background: var(--velo); z-index: 40; display: none; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .velo.visible { display: block; animation: fundido .2s ease; }
+  .hoja {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 92vh; overflow-y: auto;
+    background: var(--papel); border-radius: 24px 24px 0 0; padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
+    transform: translateY(105%); transition: transform .38s var(--ease); max-width: 720px; margin: 0 auto; box-shadow: 0 -16px 48px rgba(0, 0, 0, .22);
+  }
+  .hoja.visible { transform: translateY(0); }
+  .hoja .asa { width: 40px; height: 5px; border-radius: 999px; background: var(--linea); margin: 6px auto 10px; }
+  .hoja h3 { font-family: var(--serif); font-size: 20px; margin: 4px 0 4px; overflow-wrap: anywhere; }
+  .lector-cab { position: sticky; top: -8px; background: var(--papel); padding: 6px 0 10px; z-index: 2; border-bottom: 1px solid var(--linea); }
+  .lector-herr { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+  .lector-herr .espacio { flex: 1; }
+  .lector-texto { padding: 12px 2px 6px; }
+  .lector-texto .sec-l { font-family: var(--sans); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--oro); font-weight: 700; margin: 1.1em 0 .4em; }
+  .lector-texto p.destacado { background: var(--oro-claro); box-shadow: 0 0 0 8px var(--oro-claro); border-radius: 4px; }
+  .lector-texto .num { font-family: var(--sans); font-size: 11px; font-weight: 700; color: var(--suave); margin-right: 4px; }
+  .lector-nav { display: flex; gap: 8px; position: sticky; bottom: -24px; background: var(--papel); padding: 10px 0 14px; border-top: 1px solid var(--linea); }
+  .lector-nav .btn { flex: 1; }
+  .btn-letra { width: 38px; height: 34px; padding: 0; font-family: var(--serif); }
+
+  /* Ideas */
+  .mi-sug { margin-top: 12px; }
+  .mi-sug .resp { border-left: 3px solid var(--verde); padding: 4px 0 4px 10px; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mi-sug.nueva { border-color: var(--verde); box-shadow: 0 0 0 2px var(--verde-claro); }
+  .mi-sug .texto { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; }
+  .titulo-mini { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 20px 0 6px; }
+
+  /* Barra «Descargar en Word» */
+  #barra-descarga {
+    position: fixed; left: 12px; right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; z-index: 55;
+    display: none; align-items: center; gap: 10px; padding: 10px 12px; background: var(--tarjeta); border: 1px solid var(--linea);
+    border-radius: 14px; box-shadow: var(--sombra-alta); font-size: 14px;
+  }
+  #barra-descarga.visible { display: flex; }
+  #barra-descarga span { flex: 1; }
+</style>
+</head>
+<body>
+
+<a class="saltar" href="#vista" target="_self">Saltar al contenido</a>
+
+<div class="app">
+  <header class="cab">
+    <svg class="logo" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="112" fill="#b4532a"/><path d="M256 92c26 40 52 64 52 104a52 52 0 0 1-104 0c0-22 10-38 22-52 4 18 12 28 24 32-6-30-2-56 6-84z" fill="#ffd9a8"/><path d="M96 286c56-20 112-16 160 18v116c-48-34-104-38-160-18z" fill="#fff8f2"/><path d="M416 286c-56-20-112-16-160 18v116c48-34 104-38 160-18z" fill="#fff8f2" opacity=".86"/><path d="M256 304v116" stroke="#b4532a" stroke-width="6" stroke-linecap="round"/></svg>
+    <button class="icono-btn btn-atras oculto" id="btn-atras" onclick="atras()" aria-label="Volver a lo anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Atrás</button>
+    <div class="marca">AUGUSTINUS<small id="cab-estado">Diccionario de san Agustín</small></div>
+    <div class="espacio"></div>
+    <button class="icono-btn oculto" id="btn-salir" onclick="salir()" aria-label="Salir y olvidar el código en este dispositivo">Salir</button>
+  </header>
+
+  <main id="vista" tabindex="-1"></main>
+</div>
+
+<nav class="barra oculto" id="nav" aria-label="Secciones">
+  <div class="dentro">
+    <button data-vista="diccionario" onclick="ir('diccionario')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/></svg>Diccionario
+    </button>
+    <button data-vista="obras" onclick="ir('obras')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4z"/><path d="M10 4h4v16h-4z"/><path d="m16 5 3.8-1 2.2 15.5-3.8 1z"/></svg>Obras
+    </button>
+    <button data-vista="sugerencias" onclick="ir('sugerencias')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Ideas<span class="punto oculto" id="punto-ideas" aria-label="Tienes una respuesta nueva"></span>
+    </button>
+  </div>
+</nav>
+
+<div class="velo" id="velo" onclick="cerrarHoja()" aria-hidden="true"></div>
+<div class="hoja" id="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo" aria-hidden="true" tabindex="-1"><div class="asa" aria-hidden="true"></div><div id="hoja-contenido"></div></div>
+<div class="tostada" id="tostada" role="status" aria-live="polite"></div>
+<div id="barra-descarga" role="status"></div>
+
+<script>
+/* ============================================================
+   ESTADO Y UTILIDADES
+   ============================================================ */
+
+const URL_PUBLICA = <?!= urlPublica ?>;
+
+const E = {
+  vista: 'diccionario',
+  codigo: '',
+  propietario: false,
+  busqueda: { consulta: '', modo: 'diccionario', respuesta: null, abiertas: {} },
+  entradas: null,
+  obras: null,
+  generando: '',
+  intentadas: {},
+  lector: null
+};
+
+/* Etiqueta informativa del dispositivo: permite ver desde cuántos dispositivos se usa cada código. */
+function perfilDispositivo() {
+  const ua = navigator.userAgent || '';
+  const so = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows'
+    : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Otro';
+  const nav = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome'
+    : /Safari\//.test(ua) ? 'Safari' : 'Otro';
+  return so + ' ' + nav + ' ' + screen.width + 'x' + screen.height;
+}
+
+/* Todas las llamadas al servidor llevan «código|dispositivo» como primer argumento. */
+function api(funcion, ...args) {
+  return new Promise((resolver, rechazar) => {
+    google.script.run
+      .withSuccessHandler(resolver)
+      .withFailureHandler(error => rechazar(error))
+      [funcion]((E.codigo || '') + '|' + perfilDispositivo(), ...args);
+  });
+}
+
+function fallo(error) {
+  console.error(error);
+  const mensaje = (error && error.message) || String(error);
+  if (/Código de acceso incorrecto/i.test(mensaje)) {
+    E.codigo = '';
+    PREF.guardar('codigo', '');
+    cerrarHoja();
+    pedirCodigo('Tu acceso ya no es válido. Pide un código nuevo.');
+    return;
+  }
+  tostada(mensaje, true);
+}
+
+function cargando(texto) { return '<div class="cargando"><div class="girador"></div>' + esc(texto || 'Cargando…') + '</div>'; }
+
+async function conBoton(boton, tarea) {
+  const original = boton.innerHTML;
+  boton.disabled = true;
+  boton.innerHTML = '<div class="girador"></div>' + original;
+  try { return await tarea(); }
+  catch (e) { fallo(e); }
+  finally { boton.disabled = false; boton.innerHTML = original; }
+}
+
+function esqueletos(n) {
+  return Array.from({ length: n || 3 }, () =>
+    '<div class="esqueleto"><div style="width:55%"></div><div style="width:30%"></div><div></div><div></div><div style="width:80%"></div></div>').join('');
+}
+
+function pintar(html) { $('vista').innerHTML = html; }
+
+/* Sin tildes ni mayúsculas, para comparar. */
+function plano(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+/* Resaltado de los términos (también sus derivados: sacerdote → sacerdotes, sacerdotal). */
+function patronTerminos(lista) {
+  const clase = c => ({ a: '[aáàä]', e: '[eéèë]', i: '[iíìï]', o: '[oóòö]', u: '[uúùü]', n: '[nñ]', ' ': '\\s+' })[c] ||
+    c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const partes = [];
+  (lista || []).forEach(t => {
+    let x = plano(t).replace(/["']/g, '').trim();
+    if (!x) return;
+    if (!/\s/.test(x) && x.length > 5) x = x.replace(/(es|s|a|e|o)$/, '');
+    if (x.length < 3) return;
+    partes.push(x.split('').map(clase).join(''));
+  });
+  if (!partes.length) return null;
+  partes.sort((a, b) => b.length - a.length);
+  return new RegExp('(?<![\\p{L}])((?:' + partes.join('|') + ')\\p{L}*)', 'giu');
+}
+
+/* Sustituye solo en el texto, nunca dentro de etiquetas HTML. */
+function reemplazarEnTexto(html, patron, envoltura) {
+  if (!patron) return html;
+  return html.split(/(<[^>]+>)/).map(t => t.charAt(0) === '<' ? t : t.replace(patron, envoltura)).join('');
+}
+
+function resaltar(texto, patron) { return reemplazarEnTexto(esc(texto), patron, '<mark>$1</mark>'); }
+
+/* «San Agustín, La ciudad de Dios, Libro X · Capítulo 6, n. 2» */
+function referencia(p) {
+  return 'San Agustín, ' + (p.titulo || '') + (p.seccion ? ', ' + p.seccion : '') + (p.numero ? ', n. ' + p.numero : '');
+}
+
+/* ============================================================
+   NAVEGACIÓN E HISTORIAL (como en el Lector de SAPIENTIA)
+   ============================================================ */
+
+const VISTAS = { diccionario: verDiccionario, obras: verObras, sugerencias: verSugerencias };
+
+function ir(vista, opciones) {
+  opciones = opciones || {};
+  if (!opciones.desdeHistorial) guardarPasoActual();
+  E.vista = vista;
+  document.querySelectorAll('nav.barra button').forEach(b => {
+    b.classList.toggle('activo', b.dataset.vista === vista);
+    if (b.dataset.vista === vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+  VISTAS[vista](opciones);
+  try { $('vista').focus({ preventScroll: true }); } catch (e) { /* navegador antiguo */ }
+  if (!opciones.desdeHistorial && !opciones.lanzar) registrarPaso();
+}
+
+const SESION_PASOS = Date.now().toString(36);
+const PASOS = {};
+const ORDEN_PASOS = [];
+let PASO_ACTUAL = null;
+let contadorPasos = 0;
+
+/* Búsquedas ya hechas en esta visita: repetirlas es instantáneo. */
+const BUSQUEDAS_HECHAS = new Map();
+
+function claveBusqueda(consulta, modo) { return modo + '|' + plano(consulta).replace(/\s+/g, ' ').trim(); }
+
+function recordarBusqueda(clave, respuesta) {
+  BUSQUEDAS_HECHAS.delete(clave);
+  BUSQUEDAS_HECHAS.set(clave, respuesta);
+  if (BUSQUEDAS_HECHAS.size > 40) BUSQUEDAS_HECHAS.delete(BUSQUEDAS_HECHAS.keys().next().value);
+}
+
+function capturarPaso() {
+  return { vista: E.vista, busqueda: Object.assign({}, E.busqueda, { abiertas: Object.assign({}, E.busqueda.abiertas) }), scroll: window.scrollY || 0 };
+}
+
+function guardarPasoActual() { if (PASO_ACTUAL && PASOS[PASO_ACTUAL]) PASOS[PASO_ACTUAL] = capturarPaso(); }
+
+function estadoPaso(extra) {
+  const estado = { paso: PASO_ACTUAL, vista: E.vista };
+  if (E.vista === 'diccionario' && E.busqueda.consulta) { estado.q = E.busqueda.consulta; estado.modo = E.busqueda.modo; }
+  return Object.assign(estado, extra || {});
+}
+
+function parametrosPaso() {
+  if (E.vista !== 'diccionario' || !E.busqueda.consulta) return {};
+  const p = { q: E.busqueda.consulta };
+  if (E.busqueda.modo === 'texto') p.modo = 'texto';
+  return p;
+}
+
+function registrarPaso() {
+  const id = SESION_PASOS + '-' + (++contadorPasos);
+  const primero = !PASO_ACTUAL;
+  const pos = ORDEN_PASOS.indexOf(PASO_ACTUAL);
+  if (pos !== -1) ORDEN_PASOS.splice(pos + 1);
+  ORDEN_PASOS.push(id);
+  PASO_ACTUAL = id;
+  PASOS[id] = capturarPaso();
+  try {
+    if (primero || (HOJA.entrada && !HOJA.abierta)) google.script.history.replace(estadoPaso(), parametrosPaso());
+    else google.script.history.push(estadoPaso(), parametrosPaso());
+    HOJA.entrada = false;
+  } catch (e) { /* fuera de Apps Script */ }
+  actualizarBotonAtras();
+}
+
+function irAPaso(id, estado) {
+  guardarPasoActual();
+  const s = PASOS[id];
+  PASO_ACTUAL = id;
+  if (ORDEN_PASOS.indexOf(id) === -1) ORDEN_PASOS.push(id);
+
+  if (s) {
+    E.busqueda = Object.assign({}, s.busqueda);
+    ir(s.vista, { desdeHistorial: true });
+    devolverScroll(s.scroll);
+  } else if (estado && estado.q) {
+    E.busqueda = { consulta: estado.q, modo: estado.modo === 'texto' ? 'texto' : 'diccionario', respuesta: null, abiertas: {} };
+    PASOS[id] = capturarPaso();
+    ir('diccionario', { desdeHistorial: true, lanzar: true, sinPaso: true });
+  } else if (estado && VISTAS[estado.vista]) {
+    PASOS[id] = capturarPaso();
+    ir(estado.vista, { desdeHistorial: true });
+  }
+  actualizarBotonAtras();
+}
+
+function devolverScroll(y) {
+  if (!y) return;
+  [0, 120, 400, 900].forEach(ms => setTimeout(() => { if (Math.abs((window.scrollY || 0) - y) > 4) window.scrollTo(0, y); }, ms));
+}
+
+function actualizarBotonAtras() {
+  const boton = $('btn-atras');
+  if (boton) boton.classList.toggle('oculto', ORDEN_PASOS.indexOf(PASO_ACTUAL) <= 0);
+}
+
+function atras() {
+  if (HOJA.abierta) { cerrarHoja(); return; }
+  const pos = ORDEN_PASOS.indexOf(PASO_ACTUAL);
+  if (pos <= 0) return;
+  const antes = PASO_ACTUAL;
+  try { window.history.back(); } catch (e) { /* se resuelve abajo */ }
+  setTimeout(() => {
+    if (PASO_ACTUAL !== antes) return;
+    irAPaso(ORDEN_PASOS[pos - 1], null);
+    try { google.script.history.replace(estadoPaso(), parametrosPaso()); } catch (e) { /* sin historial */ }
+  }, 450);
+}
+
+/* Enlace directo: …/exec?q=sacerdocio abre esa entrada al entrar. */
+function abrirEnlaceDirecto() {
+  try {
+    google.script.url.getLocation(loc => {
+      const q = loc && loc.parameter && String(loc.parameter.q || '').trim().slice(0, 120);
+      if (!q) return;
+      buscar(q, loc.parameter.modo === 'texto' ? 'texto' : 'diccionario');
+    });
+  } catch (e) { /* fuera de Apps Script */ }
+}
+
+function enlaceBusqueda() {
+  if (!URL_PUBLICA || !E.busqueda.consulta) return '';
+  return URL_PUBLICA + '?q=' + encodeURIComponent(E.busqueda.consulta) + (E.busqueda.modo === 'texto' ? '&modo=texto' : '');
+}
+
+/* ============================================================
+   ACCESO CON CÓDIGO
+   ============================================================ */
+
+const PREF = {
+  leer(clave, defecto) {
+    try { const v = localStorage.getItem('augustinus_' + clave); return v === null ? defecto : JSON.parse(v); }
+    catch (e) { return defecto; }
+  },
+  guardar(clave, valor) {
+    try { localStorage.setItem('augustinus_' + clave, JSON.stringify(valor)); } catch (e) { /* sin almacenamiento */ }
+  }
+};
+
+function pedirCodigo(mensaje) {
+  $('nav').classList.add('oculto');
+  $('btn-salir').classList.add('oculto');
+  pintar('<h1 class="titulo">Acceso</h1>' +
+    '<p class="sub">Escribe tu código para entrar en el diccionario de san Agustín.</p>' +
+    '<form class="buscador" onsubmit="event.preventDefault(); probarCodigo()">' +
+    '<input type="password" id="codigo" placeholder="Código de acceso" aria-label="Código de acceso" autocomplete="off" autocapitalize="off" autocorrect="off">' +
+    '<button class="btn">Entrar</button></form>' +
+    (mensaje ? '<p class="nota" style="margin-top:10px;color:var(--rojo)">' + esc(mensaje) + '</p>' : '') +
+    '<h2 class="seccion">¿Aún no tienes código?</h2>' +
+    '<p class="nota" style="margin:0 0 10px">Pídelo aquí. Si se aprueba, te llegará por correo.</p>' +
+    '<button class="btn sec" onclick="pedirAcceso()">Solicitar acceso</button>');
+}
+
+function pedirAcceso() {
+  $('nav').classList.add('oculto');
+  pintar('<h1 class="titulo">Solicitar acceso</h1>' +
+    '<p class="sub">Cuéntanos quién eres. Si se aprueba, recibirás un código personal en tu correo.</p>' +
+    '<div class="campo"><label class="etiqueta" for="sol-nombre">Nombre y apellidos</label><input type="text" id="sol-nombre" maxlength="60" autocomplete="name"></div>' +
+    '<div class="campo"><label class="etiqueta" for="sol-correo">Correo electrónico</label><input type="email" id="sol-correo" maxlength="120" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off"></div>' +
+    '<div class="campo"><label class="etiqueta" for="sol-mensaje">¿Para qué lo vas a usar? (opcional)</label><textarea id="sol-mensaje" rows="3" maxlength="400"></textarea></div>' +
+    '<div class="botones" style="margin-top:0"><button class="btn" onclick="enviarSolicitud(this)">Enviar solicitud</button>' +
+    '<button class="btn sec" onclick="pedirCodigo()">Volver</button></div>' +
+    '<p class="nota" style="margin-top:14px">Para poder gestionar el servicio, se anotan las búsquedas y lecturas de cada lector.</p>');
+}
+
+async function enviarSolicitud(boton) {
+  const nombre = $('sol-nombre').value.trim();
+  const correo = $('sol-correo').value.trim();
+  const mensaje = $('sol-mensaje').value.trim();
+  if (!nombre) { tostada('Escribe tu nombre', true); $('sol-nombre').focus(); return; }
+  if (!correo) { tostada('Escribe tu correo', true); $('sol-correo').focus(); return; }
+  await conBoton(boton, async () => {
+    const r = await api('webSolicitarAcceso', nombre, correo, mensaje);
+    pintar('<h1 class="titulo">Solicitud enviada</h1><p class="sub">' + esc(r.mensaje) + '</p>' +
+      '<div class="botones" style="margin-top:0"><button class="btn" onclick="pedirCodigo()">Volver</button></div>');
+  });
+}
+
+async function probarCodigo() {
+  const codigo = $('codigo').value.trim();
+  if (!codigo) return;
+  E.codigo = codigo;
+  try {
+    const r = await api('webEntrar');
+    PREF.guardar('codigo', codigo);
+    aplicarEntrada(r);
+    entrar();
+  } catch (e) {
+    E.codigo = '';
+    pedirCodigo((e && e.message) || 'No se pudo entrar.');
+  }
+}
+
+function aplicarEntrada(r) {
+  E.propietario = !!(r && r.propietario);
+  PREF.guardar('propietario', E.propietario);
+  $('cab-estado').textContent = E.propietario ? 'Diccionario · propietario' : 'Diccionario de san Agustín';
+  avisarRespuestas(r && r.respuestasNuevas);
+}
+
+function entrar() {
+  $('nav').classList.remove('oculto');
+  $('btn-salir').classList.remove('oculto');
+  ir('diccionario');
+  abrirEnlaceDirecto();
+}
+
+function salir() {
+  E.codigo = '';
+  PREF.guardar('codigo', '');
+  PREF.guardar('propietario', false);
+  cerrarHoja();
+  pedirCodigo('Has salido. El código ya no está guardado en este dispositivo.');
+}
+
+/* ============================================================
+   TEXTO, COPIA Y DESCARGA
+   ============================================================ */
+
+function aplicarTamanoLectura() { document.documentElement.style.setProperty('--lectura', PREF.leer('lectura', 18) + 'px'); }
+
+function cambiarTamano(delta) {
+  PREF.guardar('lectura', Math.min(26, Math.max(14, PREF.leer('lectura', 18) + delta)));
+  aplicarTamanoLectura();
+}
+
+function copiar(texto, aviso, titulo) {
+  copiarAlPortapapeles(texto, () => { tostada(aviso || 'Copiado'); ofrecerDescarga(texto, titulo); });
+}
+
+/* Documento de Word hecho en el propio navegador (nada pasa por el servidor). */
+function documentoWord(titulo, cuerpoHtml) {
+  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" ' +
+    'xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(titulo) + '</title></head>' +
+    '<body style="font-family:Georgia,serif;font-size:12pt;line-height:1.5">' + cuerpoHtml + '</body></html>';
+}
+
+function ofrecerDescarga(texto, titulo, html) {
+  const barra = $('barra-descarga');
+  if (barra._url) URL.revokeObjectURL(barra._url);
+  const nombre = (titulo || ('Augustinus - ' + String(texto).replace(/\s+/g, ' ').slice(0, 40)))
+    .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cuerpo = html || String(texto).split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('');
+  barra._url = URL.createObjectURL(new Blob(['﻿', documentoWord(nombre, cuerpo)], { type: 'application/msword' }));
+  barra.innerHTML = '<span>' + (html ? 'Ficha lista' : 'Texto copiado') + '</span>' +
+    '<a class="btn peq" href="' + barra._url + '" download="' + esc(nombre) + '.doc">Descargar en Word</a>' +
+    '<button class="btn sec peq" onclick="this.parentNode.classList.remove(\'visible\')">✕</button>';
+  barra.classList.add('visible');
+  clearTimeout(barra._t);
+  barra._t = setTimeout(() => barra.classList.remove('visible'), 15000);
+}
+
+/* ============================================================
+   HOJA DESLIZANTE
+   ============================================================ */
+
+const HOJA = { abierta: false, focoPrevio: null, entrada: false };
+
+function abrirHoja(html) {
+  $('hoja-contenido').innerHTML = html;
+  if (!HOJA.abierta) {
+    HOJA.abierta = true;
+    HOJA.focoPrevio = document.activeElement;
+    try {
+      if (HOJA.entrada) google.script.history.replace(estadoPaso({ hoja: 1 }), parametrosPaso());
+      else google.script.history.push(estadoPaso({ hoja: 1 }), parametrosPaso());
+      HOJA.entrada = true;
+    } catch (e) { /* sin historial */ }
+  }
+  $('velo').classList.add('visible');
+  $('hoja').classList.add('visible');
+  $('hoja').setAttribute('aria-hidden', 'false');
+  $('hoja').scrollTop = 0;
+  setTimeout(() => { try { $('hoja').focus({ preventScroll: true }); } catch (e) { /* antiguo */ } }, 60);
+}
+
+function cerrarHoja(desdeHistorial) {
+  if (!HOJA.abierta) return;
+  HOJA.abierta = false;
+  $('velo').classList.remove('visible');
+  $('hoja').classList.remove('visible');
+  $('hoja').setAttribute('aria-hidden', 'true');
+  if (desdeHistorial !== true && HOJA.entrada) { try { google.script.history.replace(estadoPaso({ hoja: 0 }), parametrosPaso()); } catch (e) { /* sin historial */ } }
+  if (HOJA.focoPrevio && HOJA.focoPrevio.focus) { try { HOJA.focoPrevio.focus({ preventScroll: true }); } catch (e) { /* antiguo */ } }
+}
+
+try {
+  google.script.history.setChangeHandler(e => {
+    const estado = (e && e.state) || {};
+    HOJA.entrada = 'hoja' in estado;
+    if (HOJA.abierta && !estado.hoja) cerrarHoja(true);
+    if (estado.paso && estado.paso !== PASO_ACTUAL) irAPaso(estado.paso, estado);
+  });
+} catch (e) { /* fuera de Apps Script */ }
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || !HOJA.abierta) return;
+  const enfocables = Array.from($('hoja').querySelectorAll('button:not(:disabled), a[href], [tabindex="0"], input, select, textarea'));
+  if (!enfocables.length) return;
+  const primero = enfocables[0], ultimo = enfocables[enfocables.length - 1];
+  if (e.shiftKey && (document.activeElement === primero || document.activeElement === $('hoja'))) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+});
+
+/* ============================================================
+   LECTOR: un párrafo en su contexto (y la obra entera)
+   ============================================================ */
+
+/* destino: { obra, orden, patron } → abre los párrafos de alrededor con el buscado destacado. */
+async function abrirLector(destino) {
+  const desde = Math.max(1, Number(destino.orden) - 2);
+  E.lector = { obra: destino.obra, desde: desde, destacado: Number(destino.orden) || 0, patron: destino.patron || null, datos: null };
+  abrirHoja(cargando('Abriendo el texto…'));
+  await cargarLector(desde);
+}
+
+async function cargarLector(desde) {
+  const l = E.lector;
+  const texto = $('lector-texto');
+  if (texto) texto.style.opacity = '.4';
+  try {
+    const r = await api('webLeer', l.obra, desde, 5);
+    l.desde = r.desde;
+    l.datos = r;
+    pintarLector();
+  } catch (e) {
+    if (!l.datos) cerrarHoja();
+    else if (texto) texto.style.opacity = '1';
+    fallo(e);
+  }
+}
+
+function pintarLector() {
+  const l = E.lector, r = l.datos;
+  const ultimo = r.parrafos.length ? r.parrafos[r.parrafos.length - 1].orden : l.desde;
+  let seccion = '';
+  const parrafos = r.parrafos.map(p => {
+    let h = '';
+    if (p.seccion && p.seccion !== seccion) { seccion = p.seccion; h += '<div class="sec-l">' + esc(p.seccion) + '</div>'; }
+    return h + '<p class="' + (p.orden === l.destacado ? 'destacado' : '') + '" data-orden="' + p.orden + '">' +
+      (p.numero ? '' : '<span class="num">' + p.orden + '</span>') + resaltar(p.texto, l.patron) + '</p>';
+  }).join('');
+
+  abrirHoja(
+    '<div class="lector-cab"><h3 id="hoja-titulo">' + esc(r.obra.titulo) + '</h3>' +
+    '<div class="nota">' + esc([r.obra.categoria, r.obra.tomo ? 'BAC ' + r.obra.tomo : ''].filter(Boolean).join(' · ')) +
+    ' · párrafos ' + l.desde + '–' + ultimo + ' de ' + numero(r.total) + '</div>' +
+    '<div class="lector-herr">' +
+    '<button class="btn sec btn-letra" onclick="cambiarTamano(-1)" title="Letra más pequeña" aria-label="Letra más pequeña">A−</button>' +
+    '<button class="btn sec btn-letra" style="font-size:18px" onclick="cambiarTamano(1)" title="Letra más grande" aria-label="Letra más grande">A+</button>' +
+    '<div class="espacio"></div>' +
+    '<button class="btn sec peq" onclick="copiarCitaLector()">Copiar cita</button>' +
+    '<button class="btn sec peq" onclick="cerrarHoja()" aria-label="Cerrar el texto">✕</button></div></div>' +
+    '<div class="lector-texto legible" id="lector-texto">' + (parrafos || '<p class="nota">No hay más texto.</p>') + '</div>' +
+    '<div class="lector-nav">' +
+    '<button class="btn sec" ' + (l.desde <= 1 ? 'disabled' : '') + ' onclick="cargarLector(' + Math.max(1, l.desde - 5) + ')">‹ Anterior</button>' +
+    '<button class="btn sec" ' + (ultimo >= r.total ? 'disabled' : '') + ' onclick="cargarLector(' + (ultimo + 1) + ')">Siguiente ›</button></div>');
+
+  const d = $('lector-texto').querySelector('p.destacado');
+  if (d) setTimeout(() => d.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
+}
+
+/* Copia lo seleccionado (o el párrafo destacado) con su referencia. */
+function copiarCitaLector() {
+  const l = E.lector, r = l.datos;
+  const sel = String(window.getSelection ? window.getSelection() : '').replace(/\s+/g, ' ').trim();
+  const p = r.parrafos.find(x => x.orden === l.destacado) || r.parrafos[0];
+  if (!p) return;
+  const ref = referencia({ titulo: r.obra.titulo, seccion: p.seccion, numero: p.numero });
+  const texto = sel || p.texto;
+  copiar('«' + texto + '» (' + ref + ')', 'Cita copiada con su referencia');
+}
+
+/* ============================================================
+   DICCIONARIO
+   ============================================================ */
+
+function verDiccionario(opciones) {
+  const b = E.busqueda;
+  pintar('<h1 class="titulo">Diccionario</h1>' +
+    '<p class="sub">Busca un concepto y verás qué enseña san Agustín y dónde lo dice.</p>' +
+    '<form class="buscador" id="f-buscar"><input type="search" id="q" value="' + esc(b.consulta) + '" ' +
+    'placeholder="sacerdocio, gracia…" aria-label="Concepto o palabra" enterkeyhint="search" autocomplete="off">' +
+    '<button class="btn" id="btn-buscar">Buscar</button></form>' +
+    '<div class="segmentos" role="group" aria-label="Tipo de búsqueda">' +
+    '<button type="button" aria-pressed="' + (b.modo !== 'texto') + '" onclick="cambiarModo(\'diccionario\')">Entrada del diccionario</button>' +
+    '<button type="button" aria-pressed="' + (b.modo === 'texto') + '" onclick="cambiarModo(\'texto\')">Palabras exactas</button></div>' +
+    '<div id="resultado"></div>');
+
+  $('f-buscar').onsubmit = ev => {
+    ev.preventDefault();
+    const q = $('q').value.trim();
+    if (q) buscar(q, E.busqueda.modo);
+  };
+
+  if (opciones && opciones.lanzar) lanzarBusqueda(opciones);
+  else if (b.respuesta) pintarRespuesta();
+  else verPortada();
+}
+
+function cambiarModo(modo) {
+  if (E.busqueda.modo === modo) return;
+  E.busqueda.modo = modo;
+  document.querySelectorAll('.segmentos button').forEach((x, i) => x.setAttribute('aria-pressed', String((i === 1) === (modo === 'texto'))));
+  if (E.busqueda.consulta) buscar(E.busqueda.consulta, modo);
+}
+
+function buscar(consulta, modo) {
+  E.busqueda = { consulta: consulta, modo: modo === 'texto' ? 'texto' : 'diccionario', respuesta: null, abiertas: {} };
+  if (E.vista !== 'diccionario') ir('diccionario', { lanzar: true });
+  else { guardarPasoActual(); verDiccionario({ lanzar: true }); }
+}
+
+function guardarReciente(consulta) {
+  const lista = PREF.leer('recientes', []).filter(x => plano(x) !== plano(consulta));
+  lista.unshift(consulta);
+  PREF.guardar('recientes', lista.slice(0, 8));
+}
+
+async function lanzarBusqueda(opciones) {
+  const b = E.busqueda;
+  if ($('q')) $('q').value = b.consulta;
+  const clave = claveBusqueda(b.consulta, b.modo);
+
+  if (BUSQUEDAS_HECHAS.has(clave)) {
+    b.respuesta = BUSQUEDAS_HECHAS.get(clave);
+  } else {
+    $('resultado').innerHTML = esqueletos(3);
+    try {
+      b.respuesta = await api('webDiccionario', b.consulta, b.modo);
+      recordarBusqueda(clave, b.respuesta);
+    } catch (e) {
+      $('resultado').innerHTML = '';
+      fallo(e);
+      return;
+    }
+  }
+  if (E.busqueda !== b) return; // ya se buscó otra cosa
+  guardarReciente(b.consulta);
+  pintarRespuesta();
+  if (!(opciones && opciones.sinPaso)) registrarPaso();
+
+  // El propietario prepara la ficha automáticamente la primera vez (con Gemini).
+  const r = b.respuesta;
+  if (r && r.tipo === 'resultados' && r.modo === 'diccionario' && r.puedeGenerar && r.pasajes.length && !E.intentadas[r.clave]) {
+    E.intentadas[r.clave] = true;
+    generarFicha();
+  }
+}
+
+/* Solo con tu código de propietario: Gemini prepara (o rehace) la ficha. */
+async function generarFicha(rehacer) {
+  const b = E.busqueda;
+  const consulta = b.consulta;
+  if (E.generando) return;
+  E.generando = consulta;
+  pintarRespuesta();
+  try {
+    const r = await api('webGenerarFicha', rehacer && b.respuesta && b.respuesta.entrada ? b.respuesta.entrada.nombre : consulta);
+    recordarBusqueda(claveBusqueda(consulta, 'diccionario'), r);
+    E.entradas = null;
+    if (E.busqueda === b) { b.respuesta = r; b.abiertas = {}; guardarPasoActual(); }
+    tostada(rehacer ? 'Ficha rehecha' : 'Ficha preparada');
+  } catch (e) {
+    fallo(e);
+  } finally {
+    E.generando = '';
+    if (E.busqueda === b && E.vista === 'diccionario') pintarRespuesta();
+  }
+}
+
+function avisoGenerando() {
+  if (!E.generando || plano(E.generando) !== plano(E.busqueda.consulta)) return '';
+  return '<div class="generando" role="status"><div class="girador"></div><div><b>Preparando la ficha con Gemini…</b>' +
+    'Busca los términos del concepto, elige los párrafos y escribe la síntesis. Tarda entre 20 y 60 segundos.</div></div>';
+}
+
+function pintarRespuesta() {
+  const r = E.busqueda.respuesta;
+  if (!r || !$('resultado')) return;
+  if (r.tipo === 'vacia') { $('resultado').innerHTML = ''; return; }
+  $('resultado').innerHTML = avisoGenerando() + (r.tipo === 'ficha' ? htmlFicha(r) : htmlResultados(r));
+}
+
+/* [3] o [3, 12] → botones que abren el párrafo. */
+function conCitas(texto, patron) {
+  return esc(texto).replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g) =>
+    g.split(/\s*,\s*/).map(n => '<button class="cita" onclick="abrirPasaje(' + Number(n) + ')" aria-label="Pasaje ' + n + '">' + n + '</button>').join(''));
+}
+
+function parrafosDe(texto) {
+  return String(texto || '').split(/\n{2,}|\n/).map(x => x.trim()).filter(Boolean);
+}
+
+function htmlFicha(r) {
+  const e = r.entrada, s = r.sintesis || {};
+  const patron = patronTerminos(e.terminos);
+  const claves = new Set(s.claves || []);
+
+  let h = '<article class="ficha"><div class="ficha-tipo">Entrada del diccionario</div>' +
+    '<h1 class="titulo">' + esc(e.nombre) + '</h1>' +
+    (r.alias ? '<div class="alias">Has buscado «' + esc(r.alias) + '»: forma parte de esta entrada.</div>' : '') +
+    (e.descripcion ? '<p class="sub">' + esc(e.descripcion) + '</p>' : '') +
+    '<div class="terminos"><b>Se ha buscado:</b> ' + esc(e.terminos.join(' · ')) +
+    (e.latin && e.latin.length ? ' · <i>' + esc(e.latin.join(', ')) + '</i>' : '') + '</div>' +
+
+    '<div class="tarjeta sintesis legible">' +
+    (s.resumen ? '<p class="resumen">' + conCitas(s.resumen) + '</p>' : '') +
+    (s.apartados || []).map(a => (a.titulo ? '<h2>' + esc(a.titulo) + '</h2>' : '') +
+      parrafosDe(a.texto).map(p => '<p>' + conCitas(p) + '</p>').join('')).join('') +
+    (s.limites ? '<div class="limites">' + esc(s.limites) + '</div>' : '') + '</div>' +
+
+    '<div class="botones" style="justify-content:center">' +
+    '<button class="btn sec peq" onclick="descargarFicha()">Descargar en Word</button>' +
+    '<button class="btn sec peq" onclick="copiarFicha()">Copiar la síntesis</button>' +
+    (URL_PUBLICA ? '<button class="btn sec peq" onclick="copiarEnlace()">Copiar enlace</button>' : '') +
+    (r.puedeGenerar ? '<button class="btn sec peq" onclick="generarFicha(true)"' + (E.generando ? ' disabled' : '') + '>Rehacer con Gemini</button>' : '') +
+    '</div>';
+
+  if (e.relacionados && e.relacionados.length) {
+    h += '<h2 class="seccion">Entradas relacionadas</h2><div class="chips relacionados">' +
+      e.relacionados.map(x => '<button class="chip' + (x.ficha ? ' con-ficha' : '') + '" data-q="' + esc(x.nombre) + '" onclick="buscar(this.dataset.q, \'diccionario\')">' +
+        esc(x.nombre) + '</button>').join('') + '</div>';
+  }
+
+  h += htmlPasajes(r.pasajes, patron, 'Dónde lo dice', claves);
+  h += '<p class="nota" style="text-align:center;margin-top:18px">Síntesis preparada con inteligencia artificial a partir de estos párrafos' +
+    (r.creada ? ' (' + esc(new Date(r.creada).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })) + ')' : '') +
+    '. Comprueba siempre las citas en el texto.</p></article>';
+  return h;
+}
+
+function htmlResultados(r) {
+  const patron = patronTerminos(r.terminos);
+  let h = '';
+  if (!r.pasajes.length) {
+    return h + '<div class="vacio"><div class="grande">Sin resultados</div>No aparece «' + esc(r.consulta) + '» en las obras.' +
+      (r.modo === 'texto' ? ' Prueba como entrada del diccionario.' : ' Prueba con otra palabra.') + '</div>';
+  }
+
+  if (r.modo === 'diccionario') {
+    if (r.puedeGenerar && !E.generando) {
+      h += '<div class="alerta aviso"><div class="txt"><b>Aún no hay ficha de «' + esc(r.consulta) + '»</b>Puedes prepararla con Gemini.</div>' +
+        '<button class="btn peq" onclick="generarFicha()">Preparar ficha</button></div>';
+    } else if (r.pendiente) {
+      h += '<div class="alerta aviso"><div class="txt"><b>Aún no hay ficha de «' + esc(r.consulta) + '»</b>' +
+        'Ha quedado anotada para que la preparen. Mientras, estos son los párrafos donde aparece.</div></div>';
+    }
+  }
+  return h + htmlPasajes(r.pasajes, patron, numero(r.total) + ' párrafo' + (r.total === 1 ? '' : 's') + ' con «' + r.consulta + '»', null, r.total > r.pasajes.length);
+}
+
+/* Pasajes agrupados por obra (en el orden en que aparecen), 3 por obra y «ver más». */
+function htmlPasajes(pasajes, patron, titulo, claves, hayMas) {
+  const grupos = [];
+  const porObra = {};
+  pasajes.forEach(p => {
+    if (!porObra[p.obra]) { porObra[p.obra] = { obra: p.obra, titulo: p.titulo, categoria: p.categoria, lista: [] }; grupos.push(porObra[p.obra]); }
+    porObra[p.obra].lista.push(p);
+  });
+
+  return '<h2 class="seccion">' + esc(titulo) + '<span class="cuenta">' + numero(pasajes.length) + (hayMas ? ' más relevantes' : '') +
+    ' en ' + grupos.length + ' obra' + (grupos.length === 1 ? '' : 's') + '</span></h2>' +
+    grupos.map(g => {
+      const abierta = E.busqueda.abiertas[g.obra];
+      const visibles = abierta ? g.lista : g.lista.slice(0, 3);
+      return '<div class="tarjeta obra-grupo"><div class="obra-titulo">' + esc(g.titulo) + '</div>' +
+        '<div class="obra-meta">' + esc(g.categoria || '') + (g.categoria ? ' · ' : '') + g.lista.length + ' párrafo' + (g.lista.length === 1 ? '' : 's') + '</div>' +
+        visibles.map(p => '<div class="pasaje' + (claves && claves.has(p.n) ? ' clave' : '') + '" onclick="abrirPasaje(' + p.n + ')">' +
+          '<span class="pg">' + (claves ? p.n : '¶') + '</span><div><div class="sec">' +
+          esc([p.seccion, p.numero ? 'n. ' + p.numero : ''].filter(Boolean).join(' · ') || 'párrafo ' + p.orden) + '</div>' +
+          '<div class="sn">' + resaltar(p.texto, patron) + '</div></div></div>').join('') +
+        (g.lista.length > 3 && !abierta ? '<div class="mas-obra" onclick="abrirObraGrupo(' + g.obra + ')">Ver los ' + g.lista.length + ' párrafos de esta obra</div>' : '') +
+        '</div>';
+    }).join('');
+}
+
+function abrirObraGrupo(obra) {
+  E.busqueda.abiertas[obra] = true;
+  const y = window.scrollY;
+  pintarRespuesta();
+  window.scrollTo(0, y);
+}
+
+function terminosActuales() {
+  const r = E.busqueda.respuesta;
+  if (!r) return [];
+  return r.tipo === 'ficha' ? r.entrada.terminos : r.terminos;
+}
+
+/* Abre el párrafo n de la respuesta actual, con su contexto. */
+function abrirPasaje(n) {
+  const r = E.busqueda.respuesta;
+  const p = r && r.pasajes.find(x => x.n === Number(n));
+  if (!p) { tostada('Ese pasaje no está en la lista', true); return; }
+  abrirLector({ obra: p.obra, orden: p.orden, patron: patronTerminos(terminosActuales()) });
+}
+
+/* Texto plano de la ficha, con las referencias de los pasajes citados. */
+function textoFicha(r) {
+  const s = r.sintesis || {};
+  const citados = new Set();
+  const marcar = t => String(t || '').replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g) => { g.split(/\s*,\s*/).forEach(n => citados.add(Number(n))); return m; });
+  const partes = [r.entrada.nombre.toUpperCase(), r.entrada.descripcion || '', marcar(s.resumen)];
+  (s.apartados || []).forEach(a => partes.push((a.titulo ? a.titulo + '\n' : '') + marcar(a.texto)));
+  const refs = r.pasajes.filter(p => citados.has(p.n)).map(p => '[' + p.n + '] ' + referencia(p));
+  return partes.filter(Boolean).join('\n\n') + (refs.length ? '\n\nPASAJES CITADOS\n' + refs.join('\n') : '');
+}
+
+function copiarFicha() {
+  const r = E.busqueda.respuesta;
+  if (r && r.tipo === 'ficha') copiar(textoFicha(r), 'Síntesis copiada con sus referencias', 'Augustinus - ' + r.entrada.nombre);
+}
+
+/* Word: síntesis y, debajo, el texto completo de los pasajes citados. */
+function descargarFicha() {
+  const r = E.busqueda.respuesta;
+  if (!r || r.tipo !== 'ficha') return;
+  const s = r.sintesis || {};
+  const citados = new Set();
+  const conNum = t => esc(t).replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g) => { g.split(/\s*,\s*/).forEach(n => citados.add(Number(n))); return '<sup>[' + g + ']</sup>'; });
+  let html = '<h1>' + esc(r.entrada.nombre) + '</h1>' + (r.entrada.descripcion ? '<p><i>' + esc(r.entrada.descripcion) + '</i></p>' : '') +
+    (s.resumen ? '<p><b>' + conNum(s.resumen) + '</b></p>' : '') +
+    (s.apartados || []).map(a => (a.titulo ? '<h2>' + esc(a.titulo) + '</h2>' : '') + parrafosDe(a.texto).map(p => '<p>' + conNum(p) + '</p>').join('')).join('');
+  const lista = r.pasajes.filter(p => citados.has(p.n));
+  if (lista.length) {
+    html += '<h2>Pasajes citados</h2>' + lista.map(p => '<p><b>[' + p.n + '] ' + esc(referencia(p)) + '</b><br>' + esc(p.texto) + '</p>').join('');
+  }
+  html += '<p style="font-size:9pt;color:#777">Augustinus · síntesis preparada con IA a partir de la traducción española de las obras de san Agustín (BAC). Uso personal.</p>';
+  ofrecerDescarga(textoFicha(r), 'Augustinus - ' + r.entrada.nombre, html);
+}
+
+function copiarEnlace() {
+  const enlace = enlaceBusqueda();
+  if (enlace) copiarAlPortapapeles(enlace, () => tostada('Enlace copiado. Quien lo abra necesitará su código.'));
+}
+
+/* Portada: búsquedas recientes e índice de entradas del diccionario. */
+async function verPortada() {
+  const recientes = PREF.leer('recientes', []);
+  $('resultado').innerHTML =
+    (recientes.length ? '<h2 class="seccion">Recientes</h2><div class="chips sugerencias">' +
+      recientes.map(x => '<button class="chip" data-q="' + esc(x) + '" onclick="buscar(this.dataset.q, E.busqueda.modo)">' + esc(x) + '</button>').join('') + '</div>' : '') +
+    '<h2 class="seccion">Entradas del diccionario<span class="cuenta" id="n-entradas"></span></h2><div id="entradas">' + esqueletos(1) + '</div>';
+
+  try {
+    if (!E.entradas) E.entradas = await api('webEntradas');
+  } catch (e) {
+    if ($('entradas')) $('entradas').innerHTML = '<p class="nota">No se pudieron cargar las entradas.</p>';
+    return;
+  }
+  if (!$('entradas') || E.busqueda.respuesta) return;
+
+  const lista = E.entradas;
+  $('n-entradas').textContent = lista.length ? numero(lista.length) : '';
+  if (!lista.length) {
+    $('entradas').innerHTML = '<div class="vacio"><div class="grande">Aún no hay entradas</div>' +
+      (E.propietario ? 'Busca un concepto (por ejemplo, «sacerdocio») y se preparará su ficha.' : 'Busca una palabra para ver dónde la usa san Agustín.') + '</div>';
+    return;
+  }
+  const porLetra = {};
+  lista.forEach(e => { const l = plano(e.nombre).charAt(0).toUpperCase() || '#'; (porLetra[l] = porLetra[l] || []).push(e); });
+  $('entradas').innerHTML = Object.keys(porLetra).sort().map(l => '<div class="letra">' + esc(l) + '</div><div class="entradas">' +
+    porLetra[l].map(e => '<button class="entrada-chip" data-q="' + esc(e.nombre) + '" title="' + esc(e.descripcion) + '" onclick="buscar(this.dataset.q, \'diccionario\')">' +
+      esc(e.nombre) + '<small>' + e.pasajes + '</small></button>').join('') + '</div>').join('');
+}
+
+/* ============================================================
+   OBRAS
+   ============================================================ */
+
+const ORDEN_CATEGORIAS = ['Autobiográficas', 'Filosóficas', 'Apologéticas', 'Dogmáticas', 'Morales y Pastorales', 'Monásticas',
+  'Exegéticas', 'Polémicas', 'Cartas', 'Homiléticas', 'Atribuidas', 'Otras'];
+
+async function verObras() {
+  pintar('<h1 class="titulo">Obras</h1><p class="sub">La traducción española de la BAC, tal como está en augustinus.it.</p>' +
+    '<div class="campo"><input type="search" id="filtro-obras" placeholder="Filtrar por título" aria-label="Filtrar obras por título" autocomplete="off"></div>' +
+    '<div id="lista-obras">' + esqueletos(3) + '</div>');
+  $('filtro-obras').oninput = () => pintarObras();
+  try {
+    if (!E.obras) E.obras = await api('webObras');
+    pintarObras();
+  } catch (e) {
+    if ($('lista-obras')) $('lista-obras').innerHTML = '';
+    fallo(e);
+  }
+}
+
+function pintarObras() {
+  if (!$('lista-obras') || !E.obras) return;
+  const filtro = plano(($('filtro-obras') || {}).value || '');
+  const lista = E.obras.filter(o => !filtro || plano(o.titulo).includes(filtro));
+  const grupos = {};
+  lista.forEach(o => { (grupos[o.categoria || 'Otras'] = grupos[o.categoria || 'Otras'] || []).push(o); });
+  const orden = Object.keys(grupos).sort((a, b) => {
+    const ia = ORDEN_CATEGORIAS.indexOf(a), ib = ORDEN_CATEGORIAS.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b, 'es');
+  });
+  $('lista-obras').innerHTML = !lista.length ? '<div class="vacio">Ninguna obra con ese título.</div>' :
+    orden.map(c => '<h2 class="seccion">' + esc(c) + '<span class="cuenta">' + grupos[c].length + '</span></h2><div class="tarjeta">' +
+      grupos[c].map(o => '<div class="obra-fila" onclick="abrirObra(' + o.id + ')"><span class="t">' + esc(o.titulo) + '</span>' +
+        '<span class="n">' + (o.tomo ? 'BAC ' + esc(o.tomo) + ' · ' : '') + numero(o.parrafos) + ' ¶</span></div>').join('') + '</div>').join('');
+}
+
+async function abrirObra(id) {
+  const o = (E.obras || []).find(x => x.id === Number(id)) || { id: id, titulo: 'Obra' };
+  abrirHoja('<h3 id="hoja-titulo">' + esc(o.titulo) + '</h3>' + cargando('Cargando el índice…'));
+  try {
+    const indice = await api('webIndiceObra', id);
+    E.indiceObra = { obra: o, indice: indice };
+    pintarIndiceObra();
+  } catch (e) { cerrarHoja(); fallo(e); }
+}
+
+function filasIndice(obra, lista) {
+  return lista.slice(0, 400).map(x => '<div class="indice-sec" onclick="abrirLector({ obra: ' + obra.id + ', orden: ' + x.o + ' })">' + esc(x.s) + '</div>').join('');
+}
+
+function pintarIndiceObra() {
+  const { obra, indice } = E.indiceObra;
+  abrirHoja('<h3 id="hoja-titulo">' + esc(obra.titulo) + '</h3>' +
+    '<div class="nota">' + esc([obra.categoria, obra.tomo ? 'BAC ' + obra.tomo : '', numero(obra.parrafos || 0) + ' párrafos'].filter(Boolean).join(' · ')) + '</div>' +
+    '<div class="botones"><button class="btn" onclick="abrirLector({ obra: ' + obra.id + ', orden: 1 })">Empezar a leer</button></div>' +
+    (indice.length > 1 ? '<h2 class="titulo-mini">Índice</h2>' +
+      (indice.length > 12 ? '<div class="campo"><input type="search" id="filtro-indice" placeholder="Buscar en el índice (p. ej. «Libro X»)" aria-label="Buscar en el índice" autocomplete="off"></div>' : '') +
+      '<div id="lista-indice">' + filasIndice(obra, indice) + '</div>' : ''));
+  if ($('filtro-indice')) $('filtro-indice').oninput = filtrarIndice;
+}
+
+function filtrarIndice() {
+  const { obra, indice } = E.indiceObra;
+  const filtro = plano($('filtro-indice').value);
+  $('lista-indice').innerHTML = filasIndice(obra, indice.filter(x => !filtro || plano(x.s).includes(filtro))) ||
+    '<p class="nota">Nada en el índice con ese texto.</p>';
+}
+
+/* ============================================================
+   SUGERENCIAS (igual que en el Lector de SAPIENTIA)
+   ============================================================ */
+
+function verSugerencias() {
+  pintar('<h1 class="titulo">Ideas y sugerencias</h1>' +
+    '<p class="sub">¿Qué te gustaría que tuviera Augustinus, o qué mejorarías? Cuéntalo aquí: le llega al administrador.</p>' +
+    '<div class="campo"><label class="etiqueta" for="sug-tipo">Tipo</label><select id="sug-tipo">' +
+    '<option value="idea">Idea nueva</option><option value="mejora">Mejora de algo que ya existe</option>' +
+    '<option value="fallo">Algo no funciona</option><option value="otro">Otro</option></select></div>' +
+    '<div class="campo"><label class="etiqueta" for="sug-texto">Tu sugerencia</label>' +
+    '<textarea id="sug-texto" rows="5" maxlength="1000" placeholder="Escribe aquí con tus palabras…"></textarea></div>' +
+    '<div class="botones" style="margin-top:0"><button class="btn" onclick="enviarSugerencia(this)">Enviar</button></div>' +
+    '<p class="nota" style="margin-top:14px">Se guarda con tu nombre de lector, por si hace falta preguntarte algo.</p>' +
+    '<h2 class="titulo-mini" style="margin-top:28px">Mis sugerencias</h2><div id="mis-sugerencias">' + esqueletos(1) + '</div>');
+  cargarMisSugerencias();
+}
+
+const ESTADOS_MI_SUG = { NUEVA: 'Enviada', 'LEÍDA': 'Leída', HECHA: 'Hecha', DESCARTADA: 'Descartada' };
+
+async function cargarMisSugerencias() {
+  try {
+    const lista = await api('webMisSugerencias');
+    avisarRespuestas(0);
+    if (!$('mis-sugerencias')) return;
+    $('mis-sugerencias').innerHTML = !lista.length
+      ? '<p class="nota">Aún no has enviado ninguna. Cuando respondan a una, la verás aquí.</p>'
+      : lista.map(s =>
+        '<div class="tarjeta mi-sug' + (s.nueva ? ' nueva' : '') + '">' +
+        '<div class="fila-flex" style="justify-content:space-between"><span class="nota">' + esc(s.tipo) + ' · ' + esc(haceTiempo(s.t)) + '</span>' +
+        '<span class="chip estatico">' + esc(ESTADOS_MI_SUG[s.estado] || s.estado) + '</span></div>' +
+        '<div class="texto">' + esc(s.texto) + '</div>' +
+        (s.respuesta ? '<div class="resp"><span class="nota">' + (s.nueva ? '<b>Respuesta nueva</b> · ' : 'Respuesta · ') + esc(haceTiempo(s.respondida)) +
+          '</span><br>' + esc(s.respuesta) + '</div>' : '') + '</div>').join('');
+  } catch (e) {
+    if ($('mis-sugerencias')) $('mis-sugerencias').innerHTML = '<p class="nota">No se pudieron cargar tus sugerencias.</p>';
+  }
+}
+
+function avisarRespuestas(n) {
+  const punto = $('punto-ideas');
+  if (punto) punto.classList.toggle('oculto', !n);
+}
+
+async function enviarSugerencia(boton) {
+  const tipo = $('sug-tipo').value;
+  const texto = $('sug-texto').value.trim();
+  if (texto.length < 5) { tostada('Escribe un poco más', true); $('sug-texto').focus(); return; }
+  await conBoton(boton, async () => {
+    const r = await api('webSugerir', tipo, texto);
+    pintar('<h1 class="titulo">¡Gracias!</h1>' +
+      '<p class="sub">' + esc(r.mensaje) + ' Cuando te respondan, lo verás en esta pestaña.</p>' +
+      '<div class="botones" style="margin-top:0"><button class="btn" onclick="verSugerencias()">Enviar otra y ver las mías</button></div>');
+  });
+}
+
+/* ============================================================
+   ARRANQUE
+   ============================================================ */
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarHoja(); });
+aplicarTamanoLectura();
+
+(async function arrancar() {
+  E.codigo = PREF.leer('codigo', '');
+  if (!E.codigo) { pedirCodigo(); return; }
+
+  // Con el código ya guardado se entra al momento; la comprobación va en paralelo.
+  E.propietario = !!PREF.leer('propietario', false);
+  entrar();
+  api('webEntrar').then(aplicarEntrada).catch(e => {
+    if (/Código de acceso incorrecto/i.test((e && e.message) || '')) fallo(e);
+  });
+})();
+</script>
+</body>
+</html>

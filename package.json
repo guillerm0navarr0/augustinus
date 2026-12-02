@@ -1,0 +1,35 @@
+{
+  "name": "augustinus",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Augustinus: diccionario de san Agustín (obras de augustinus.it en Neon, web en Apps Script)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "configurar": "node herramientas/augustinus.mjs configurar",
+    "comprobar": "node herramientas/comprobar.mjs",
+    "test": "node herramientas/comprobar.mjs && node herramientas/pruebas.mjs",
+    "descargar": "node descarga/descargar.mjs",
+    "esquema": "node carga/esquema.mjs",
+    "cargar": "node carga/cargar.mjs",
+    "vectores": "node carga/vectores.mjs",
+    "estado": "node carga/estado.mjs",
+    "bajar": "node herramientas/augustinus.mjs bajar",
+    "subir": "node herramientas/augustinus.mjs subir",
+    "publicar": "node herramientas/augustinus.mjs publicar",
+    "versiones": "node herramientas/augustinus.mjs versiones",
+    "volver": "node herramientas/augustinus.mjs volver",
+    "abrir": "node herramientas/augustinus.mjs abrir"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-pgvector": "^0.1.1",
+    "acorn": "^8.19.0",
+    "jsdom": "^24.1.3"
+  }
+}

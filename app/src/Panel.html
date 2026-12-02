@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<!-- AUGUSTINUS 1.0 · Panel del administrador. Estilos y utilidades comunes en Comun.html. -->
+<?!= incluir_('Comun') ?>
+<style>
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px 18px; box-shadow: var(--sombra); margin-bottom: 10px; }
+  .rejilla { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
+  @media (min-width: 620px) { .rejilla { grid-template-columns: repeat(4, 1fr); } }
+  .cifra { margin: 0; padding: 14px; }
+  .cifra b { display: block; font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+  .cifra span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--suave); }
+  .codigo { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 17px; font-weight: 700; letter-spacing: .04em; user-select: all; }
+  .casilla { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 4px 0 10px; }
+  .casilla input { width: 18px; height: 18px; }
+  .mini { display: inline-block; font-size: 12px; font-weight: 600; background: var(--segmento); border-radius: 999px; padding: 2px 10px; margin: 0 4px 4px 0; }
+  .mini.alerta-disp { background: var(--oro-claro); color: var(--oro); }
+  /* Gráfica de actividad por día */
+  .dias { display: flex; align-items: flex-end; gap: 2px; height: 96px; }
+  .dias i { flex: 1; background: var(--verde); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+  .dias-pie { display: flex; justify-content: space-between; font-size: 11px; color: var(--suave); margin-top: 6px; }
+
+  /* Listas con ranking */
+  .rank { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--linea); }
+  .rank:first-child { border-top: none; }
+  .rank .n { flex: none; min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; color: var(--verde); background: var(--verde-claro); border-radius: 8px; padding: 2px 6px; }
+  .rank .t { flex: 1; overflow-wrap: anywhere; font-size: 15px; }
+
+  /* Actividad */
+  .evento { padding: 10px 0; border-top: 1px solid var(--linea); }
+  .evento:first-child { border-top: none; }
+  .evento .quien { font-weight: 600; }
+  .evento .que { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--oro); margin-right: 6px; }
+  .evento .detalle { overflow-wrap: anywhere; font-size: 15px; }
+
+  .msg { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; background: var(--papel); border-radius: 10px; padding: 9px 11px; margin-top: 8px; }
+  /* v2.4: sugerencias */
+  .sug-estado { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--papel); color: var(--suave); }
+  .sug-estado.NUEVA { background: var(--rojo); color: #fff; }
+  .sug-estado.HECHA { background: var(--verde-claro); color: var(--verde); }
+  .respuesta { border-left: 3px solid var(--verde); padding: 6px 0 6px 10px; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
+  .sug-tarjeta textarea { width: 100%; margin-top: 10px; }
+  .insignia { position: absolute; top: 3px; left: calc(50% + 8px); background: var(--rojo); color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; min-width: 17px; height: 17px; display: grid; place-items: center; padding: 0 4px; }
+
+  .alerta.aviso[data-accion] { cursor: pointer; }
+  .buscador { display: flex; gap: 8px; }
+  .buscador input { flex: 1; }
+  .rank .btn { flex: none; }
+  /* ===== v2.0: Sistema ===== */
+  .etapa { padding: 10px 0; border-top: 1px solid var(--linea); }
+  .etapa:first-child { border-top: none; padding-top: 0; }
+  .etapa .progreso { margin: 6px 0 4px; }
+  .doc { padding: 12px 0; border-top: 1px solid var(--linea); }
+  .doc:first-child { border-top: none; padding-top: 0; }
+  .doc-nombre { font-weight: 600; overflow-wrap: anywhere; }
+  .doc-barras { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin-top: 6px; }
+  .error-doc { background: var(--rojo-claro); color: var(--tinta); font-size: 13px; }
+  .que-error { color: var(--rojo) !important; }
+  .grafica { width: 100%; height: 90px; display: block; }
+  .grafica .b-ok { fill: var(--verde); opacity: .8; }
+  .grafica .b-error { fill: var(--rojo); }
+  .tabla { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+  .tabla th { text-align: left; color: var(--suave); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 4px 6px; border-bottom: 1px solid var(--linea); }
+  .tabla td { padding: 6px; border-bottom: 1px solid var(--linea); font-variant-numeric: tabular-nums; }
+  .diag { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linea); font-size: 14px; }
+  .diag:first-child { border-top: none; }
+  .diag-ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+  .diag-ok .diag-ic { background: var(--verde-claro); color: var(--verde); }
+  .diag-aviso .diag-ic { background: var(--aviso-claro); color: var(--aviso); }
+  .diag-error .diag-ic { background: var(--rojo-claro); color: var(--rojo); }
+</style>
+</head>
+<body>
+
+<a class="saltar" href="#vista" target="_self">Saltar al contenido</a>
+
+<div class="app">
+  <header class="cab">
+    <div class="marca">AUGUSTINUS<small>Panel del administrador</small></div>
+    <div class="espacio"></div>
+    <button class="icono-btn" data-accion="recargar" title="Actualizar" aria-label="Actualizar los datos">↻</button>
+  </header>
+  <main id="vista" tabindex="-1"></main>
+</div>
+
+<nav class="barra" aria-label="Secciones del panel">
+  <div class="dentro">
+    <button data-vista="resumen" data-accion="ir"><span class="ic" aria-hidden="true">▥</span>Resumen</button>
+    <button data-vista="lectores" data-accion="ir"><span class="ic" aria-hidden="true">☺</span>Lectores</button>
+    <button data-vista="actividad" data-accion="ir"><span class="ic" aria-hidden="true">≡</span>Actividad</button>
+    <button data-vista="solicitudes" data-accion="ir"><span class="ic" aria-hidden="true">✉</span>Solicitudes<span class="insignia oculto" id="insignia" aria-label="pendientes"></span></button>
+    <button data-vista="sugerencias" data-accion="ir"><span class="ic" aria-hidden="true">✦</span>Ideas<span class="insignia oculto" id="insignia-ideas" aria-label="nuevas"></span></button>
+    <button data-vista="diccionario" data-accion="ir"><span class="ic" aria-hidden="true">❦</span>Diccionario<span class="insignia oculto" id="insignia-dicc" aria-label="pendientes"></span></button>
+  </div>
+</nav>
+
+<div class="tostada" id="tostada" role="status" aria-live="polite"></div>
+
+<script>
+/* esc, $, tostada, numero, haceTiempo, fechaHora, barraProgreso... están en Comun.html (v2.0). */
+
+const E = { vista: 'resumen', datos: null, dias: 30, filtro: '', nuevoAcceso: null, resultado: null, dicc: null, consultaFicha: '', miCodigo: null, filtroIdeas: 'pendientes', borradores: {} };
+
+function api(funcion, ...args) {
+  return new Promise((resolver, rechazar) => {
+    google.script.run
+      .withSuccessHandler(resolver)
+      .withFailureHandler(error => rechazar(error))
+      [funcion](...args);
+  });
+}
+
+function pintar(html) { $('vista').innerHTML = html; }
+
+const ETIQUETAS = { entrar: 'Entró', buscar: 'Buscó', leer: 'Leyó', ficha: 'Ficha', sugerir: 'Sugirió', ideas: 'Ideas' };
+
+/* ============================================================
+   CARGA Y NAVEGACIÓN
+   ============================================================ */
+
+async function cargar(sinEsqueleto) {
+  if (!sinEsqueleto) pintar('<div class="cargando"><div class="girador"></div>Cargando el panel…</div>');
+
+  try {
+    E.datos = await api('panelDatos', E.dias);
+    const n = E.datos.pendientes.length;
+    $('insignia').textContent = n;
+    $('insignia').classList.toggle('oculto', !n);
+    marcarIdeasNuevas();
+    ir(E.vista);
+  } catch (e) {
+    pintar('<div class="tarjeta"><b>No se pudo cargar el panel.</b><p class="nota">' + esc((e && e.message) || e) + '</p>' +
+      '<p class="nota">Si dice «Solo el propietario», abre esta página desde la implementación «Solo yo» (o desde la dirección /dev), con tu cuenta de Google.</p></div>');
+  }
+}
+
+const VISTAS = { resumen: verResumen, lectores: verLectores, actividad: verActividad, solicitudes: verSolicitudes, sugerencias: verIdeas, diccionario: verDiccionario };
+
+function ir(vista) {
+  E.vista = vista;
+  document.querySelectorAll('nav.barra button').forEach(b => {
+    b.classList.toggle('activo', b.dataset.vista === vista);
+    if (b.dataset.vista === vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+  VISTAS[vista]();
+  try { $('vista').focus({ preventScroll: true }); } catch (e) { /* antiguo */ }
+}
+
+function copiar(texto) { copiarAlPortapapeles(texto, () => tostada('Copiado')); }
+
+/* ============================================================
+   RESUMEN
+   ============================================================ */
+
+function cifra(valor, etiqueta) {
+  return '<div class="tarjeta cifra"><b>' + numero(valor) + '</b><span>' + esc(etiqueta) + '</span></div>';
+}
+
+function ranking(lista, vacio) {
+  if (!lista.length) return '<div class="vacio" style="padding:14px">' + esc(vacio) + '</div>';
+  return lista.map(x => '<div class="rank"><span class="n">' + numero(x.n) + '</span><span class="t">' + esc(x.texto) + '</span></div>').join('');
+}
+
+function verResumen() {
+  const d = E.datos;
+  const t = d.totales;
+  const max = Math.max(1, ...d.serie.map(x => x.n));
+  const primero = d.serie[0], ultimo = d.serie[d.serie.length - 1];
+  const masActivos = d.lectores.filter(l => l.acciones > 0).sort((a, b) => b.acciones - a.acciones).slice(0, 5)
+    .map(l => ({ texto: l.nombre, n: l.acciones }));
+
+  let html = '<h1 class="titulo">Resumen</h1><p class="sub">Cómo se está usando Augustinus.</p>' +
+    '<div class="segmentos">' + [7, 30, 90].map(n =>
+      '<button class="' + (E.dias === n ? 'activo' : '') + '" data-accion="dias" data-dias="' + n + '">' + n + ' días</button>').join('') + '</div>';
+
+  if (d.pendientes.length) {
+    html += '<div class="alerta aviso" data-accion="ir" data-vista="solicitudes"><div class="txt"><b>' + d.pendientes.length +
+      ' solicitud' + (d.pendientes.length > 1 ? 'es' : '') + ' de acceso por resolver</b>Toca para verlas.</div>›</div>';
+  }
+
+  html += '<div class="rejilla">' + cifra(t.lectores, 'lectores') + cifra(t.activos, 'activos en ' + d.dias + ' días') +
+    cifra(t.acciones, 'acciones') + cifra(t.fichas, 'fichas preparadas') + '</div>' +
+    '<div class="rejilla" style="grid-template-columns:repeat(2,1fr)">' + cifra(t.busquedas, 'búsquedas') + cifra(t.lecturas, 'lecturas') + '</div>' +
+
+    '<h2 class="seccion">Actividad por día</h2><div class="tarjeta"><div class="dias" role="img" aria-label="' +
+    esc('Actividad diaria: ' + numero(t.acciones) + ' acciones en ' + d.dias + ' días; máximo ' + numero(max) + ' en un día') + '">' +
+    d.serie.map(x => '<i title="' + esc(x.dia + ': ' + x.n) + '" style="height:' + Math.max(2, Math.round(x.n / max * 100)) + '%"></i>').join('') +
+    '</div><div class="dias-pie"><span>' + esc(primero.dia) + '</span><span>máx. ' + numero(max) + ' al día</span><span>' + esc(ultimo.dia) + '</span></div></div>' +
+
+    '<h2 class="seccion">Lectores más activos</h2><div class="tarjeta">' + ranking(masActivos, 'Todavía no hay actividad.') + '</div>' +
+    '<h2 class="seccion">Búsquedas más frecuentes</h2><div class="tarjeta">' + ranking(d.topBusquedas, 'Todavía no hay búsquedas.') + '</div>' +
+    '<h2 class="seccion">Obras más leídas</h2><div class="tarjeta">' + ranking(d.topObras, 'Todavía no se ha leído ninguna obra.') + '</div>' +
+    '<p class="nota" style="text-align:center;margin-top:20px">Actualizado ' + haceTiempo(d.generado) +
+    (d.correoDisponible >= 0 ? ' · ' + d.correoDisponible + ' correos disponibles hoy' : ' · sin permiso de correo (ejecuta autorizarCorreo)') + '</p>';
+
+  pintar(html);
+}
+
+/* ============================================================
+   LECTORES
+   ============================================================ */
+
+function verLectores() {
+  const d = E.datos;
+  const lista = d.lectores.slice().sort((a, b) => (b.ultima || 0) - (a.ultima || 0) || a.nombre.localeCompare(b.nombre, 'es'));
+
+  let html = '<h1 class="titulo">Lectores</h1><p class="sub">' + lista.length + (lista.length === 1 ? ' persona con acceso' : ' personas con acceso') + '</p>';
+
+  if (E.nuevoAcceso) {
+    const n = E.nuevoAcceso;
+    html += '<div class="alerta ok"><div class="txt"><b>Acceso creado para ' + esc(n.nombre) + '</b>' +
+      'Código: <span class="codigo">' + esc(n.codigo) + '</span><br>' +
+      (n.correoEnviado ? 'Enviado por correo.' : 'No se ha enviado por correo: pásaselo tú.') + '</div>' +
+      '<button class="btn sec peq" data-accion="copiar" data-texto="' + esc(n.codigo) + '">Copiar</button></div>';
+  }
+
+  html += '<div class="tarjeta"><b>Dar acceso a alguien</b>' +
+    '<div class="campo" style="margin-top:10px"><input type="text" id="inv-nombre" placeholder="Nombre" aria-label="Nombre del lector" maxlength="60"></div>' +
+    '<div class="campo"><input type="text" id="inv-correo" placeholder="Correo (opcional)" aria-label="Correo del lector (opcional)" maxlength="120" inputmode="email" autocapitalize="off"></div>' +
+    '<label class="casilla"><input type="checkbox" id="inv-enviar"> Enviarle el código por correo</label>' +
+    '<button class="btn" data-accion="invitar">Crear acceso</button></div>';
+
+  if (!lista.length) {
+    html += '<div class="vacio">Todavía no hay lectores.</div>';
+  }
+
+  html += lista.map(l => {
+    const muchos = l.dispositivos.length > 3;
+
+    return '<div class="tarjeta lector"><div class="fila-sb"><b>' + esc(l.nombre) + '</b><span class="nota">' + esc(haceTiempo(l.ultima)) + '</span></div>' +
+      '<div class="nota">' + esc(l.correo || 'sin correo') + (l.alta ? ' · alta ' + esc(l.alta) : '') + '</div>' +
+      '<div style="margin-top:8px"><span class="mini">' + numero(l.entradas) + ' entradas</span><span class="mini">' + numero(l.busquedas) +
+      ' búsquedas</span><span class="mini">' + numero(l.lecturas) + ' lecturas</span>' +
+      (l.rol === 'propietario' ? '<span class="mini alerta-disp">propietario · Gemini</span><span class="mini">' + numero(l.fichas) + ' fichas</span>' : '') +
+      '<span class="mini' + (muchos ? ' alerta-disp' : '') + '">' + l.dispositivos.length + ' dispositivo' +
+      (l.dispositivos.length === 1 ? '' : 's') + (muchos ? ' ⚠' : '') + '</span></div>' +
+      (l.dispositivos.length ? '<div class="nota">' + l.dispositivos.map(esc).join(' · ') + '</div>' : '') +
+      '<div class="botones">' +
+      '<button class="btn sec peq" data-accion="actividad" data-nombre="' + esc(l.nombre) + '">Ver actividad</button>' +
+      '<button class="btn sec peq" data-accion="codigo" data-nombre="' + esc(l.nombre) + '">Código</button>' +
+      (l.correo ? '<button class="btn sec peq" data-accion="enviar" data-nombre="' + esc(l.nombre) + '">Reenviar por correo</button>' : '') +
+      '<button class="btn peligro peq" data-accion="revocar" data-nombre="' + esc(l.nombre) + '">Quitar acceso</button></div>' +
+      '<div class="cod oculto msg"></div></div>';
+  }).join('');
+
+  pintar(html);
+}
+
+/* ============================================================
+   ACTIVIDAD
+   ============================================================ */
+
+function verActividad() {
+  const d = E.datos;
+  const nombres = d.lectores.map(l => l.nombre).sort((a, b) => a.localeCompare(b, 'es'));
+  const eventos = d.eventos.filter(x => !E.filtro || x.lector === E.filtro).slice(0, 200);
+
+  let html = '<h1 class="titulo">Actividad</h1><p class="sub">Lo último que han hecho los lectores (hasta 500 acciones).</p>' +
+    '<div class="campo"><select data-accion="filtro" aria-label="Filtrar por lector"><option value="">Todos los lectores</option>' +
+    nombres.map(n => '<option value="' + esc(n) + '"' + (E.filtro === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>';
+
+  if (!eventos.length) {
+    html += '<div class="vacio">No hay actividad' + (E.filtro ? ' de ' + esc(E.filtro) : '') + ' en este periodo.</div>';
+  } else {
+    html += '<div class="tarjeta">' + eventos.map(x =>
+      '<div class="evento"><div class="fila-sb"><span><span class="que">' + esc(ETIQUETAS[x.accion] || x.accion) + '</span><span class="quien">' +
+      esc(x.lector) + '</span></span><span class="nota">' + esc(fechaHora(x.t)) + '</span></div>' +
+      (x.detalle ? '<div class="detalle">' + esc(x.detalle) + '</div>' : '') +
+      '<div class="nota">' + esc(x.dispositivo) + '</div></div>').join('') + '</div>';
+  }
+
+  pintar(html);
+}
+
+/* ============================================================
+   SOLICITUDES
+   ============================================================ */
+
+function verSolicitudes() {
+  const d = E.datos;
+
+  let html = '<h1 class="titulo">Solicitudes</h1><p class="sub">Personas que han pedido acceso a Augustinus.</p>';
+
+  if (E.resultado) {
+    const r = E.resultado;
+    html += '<div class="alerta ok"><div class="txt"><b>' + (r.estado === 'APROBADA' ? 'Aprobada: ' + esc(r.nombre) : 'Solicitud rechazada') + '</b>' +
+      (r.estado === 'APROBADA'
+        ? 'Código: <span class="codigo">' + esc(r.codigo) + '</span><br>' + (r.correoEnviado ? 'Enviado a ' + esc(r.correo) + '.' : 'No se pudo enviar el correo: pásaselo tú.')
+        : '') + '</div>' +
+      (r.estado === 'APROBADA' ? '<button class="btn sec peq" data-accion="copiar" data-texto="' + esc(r.codigo) + '">Copiar</button>' : '') + '</div>';
+  }
+
+  if (!d.pendientes.length) {
+    html += '<div class="vacio">No hay solicitudes pendientes.</div>';
+  } else {
+    html += d.pendientes.map(s =>
+      '<div class="tarjeta"><div class="fila-sb"><b>' + esc(s.nombre) + '</b><span class="nota">' + esc(haceTiempo(s.t)) + '</span></div>' +
+      '<div class="nota">' + esc(s.correo) + '</div>' +
+      (s.mensaje ? '<div class="msg">' + esc(s.mensaje) + '</div>' : '') +
+      '<div class="botones"><button class="btn" data-accion="resolver" data-decision="aprobar" data-token="' + esc(s.token) + '">Aprobar y enviar código</button>' +
+      '<button class="btn sec" data-accion="resolver" data-decision="rechazar" data-token="' + esc(s.token) + '">Rechazar</button></div></div>').join('');
+  }
+
+  if (d.resueltas.length) {
+    html += '<h2 class="seccion">Resueltas recientemente</h2><div class="tarjeta">' + d.resueltas.map(s =>
+      '<div class="evento"><div class="fila-sb"><span class="quien">' + esc(s.nombre) + '</span><span class="nota">' +
+      esc(s.estado.toLowerCase()) + ' ' + esc(haceTiempo(s.resuelta)) + '</span></div><div class="nota">' + esc(s.correo) + '</div></div>').join('') + '</div>';
+  }
+
+  pintar(html);
+}
+
+
+/* ============================================================
+   IDEAS Y SUGERENCIAS DE LOS LECTORES (v2.4)
+   Las lees, cambias su estado y respondes. El lector ve tu respuesta en
+   el Lector (pestaña «Ideas», con un aviso) y, si tiene correo, le llega.
+   ============================================================ */
+
+const ESTADOS_IDEA = { NUEVA: 'Nueva', 'LEÍDA': 'Leída', HECHA: 'Hecha', DESCARTADA: 'Descartada' };
+const FILTROS_IDEAS = {
+  pendientes: { texto: 'Pendientes', f: s => s.estado === 'NUEVA' || s.estado === 'LEÍDA' },
+  sinResponder: { texto: 'Sin responder', f: s => !s.respuesta },
+  hechas: { texto: 'Hechas', f: s => s.estado === 'HECHA' },
+  descartadas: { texto: 'Descartadas', f: s => s.estado === 'DESCARTADA' },
+  todas: { texto: 'Todas', f: () => true }
+};
+
+function marcarIdeasNuevas() {
+  const n = (E.datos.sugerencias || []).filter(s => s.estado === 'NUEVA').length;
+  $('insignia-ideas').textContent = n;
+  $('insignia-ideas').classList.toggle('oculto', !n);
+}
+
+function verIdeas() {
+  const todas = E.datos.sugerencias || [];
+  const filtro = FILTROS_IDEAS[E.filtroIdeas] || FILTROS_IDEAS.pendientes;
+  const lista = todas.filter(filtro.f);
+  const nuevas = todas.filter(s => s.estado === 'NUEVA').length;
+
+  let html = '<h1 class="titulo">Ideas y sugerencias</h1><p class="sub">' +
+    (todas.length ? numero(todas.length) + ' recibidas' + (nuevas ? ' · ' + nuevas + ' sin leer' : '') : 'Lo que te envían los lectores desde la pestaña «Ideas».') + '</p>';
+
+  html += '<div class="chips">' + Object.keys(FILTROS_IDEAS).map(k =>
+    '<button class="chip' + (k === E.filtroIdeas ? ' activo' : '') + '" data-accion="filtroIdeas" data-filtro="' + k + '">' +
+    esc(FILTROS_IDEAS[k].texto) + ' · ' + todas.filter(FILTROS_IDEAS[k].f).length + '</button>').join('') + '</div>';
+
+  if (!lista.length) {
+    html += '<div class="vacio">' + (todas.length ? 'Nada en este apartado.' : 'Todavía no ha llegado ninguna sugerencia.') + '</div>';
+    pintar(html);
+    return;
+  }
+
+  html += lista.map(s => {
+    const id = s.fila + '-' + s.t;
+    const borrador = E.borradores[id] || '';
+    return '<div class="tarjeta sug-tarjeta" data-id="' + id + '">' +
+      '<div class="fila-sb"><b>' + esc(s.lector || '?') + '</b><span class="nota">' + esc(haceTiempo(s.t)) + '</span></div>' +
+      '<div style="margin-top:4px"><span class="sug-estado ' + esc(s.estado) + '">' + esc(ESTADOS_IDEA[s.estado] || s.estado) + '</span> ' +
+      '<span class="nota">' + esc(s.tipo) + '</span></div>' +
+      '<div class="msg">' + esc(s.texto) + '</div>' +
+      (s.respuesta
+        ? '<div class="respuesta"><span class="nota">Tu respuesta · ' + esc(haceTiempo(s.respondida)) +
+          (s.vista ? ' · <b>leída</b> ' + esc(haceTiempo(s.vista)) : ' · aún no la ha visto') + '</span><br>' + esc(s.respuesta) + '</div>'
+        : '') +
+      '<textarea rows="3" maxlength="2000" placeholder="' + (s.respuesta ? 'Escribir otra respuesta (sustituye a la anterior)…' : 'Escribe tu respuesta…') + '"' +
+      ' aria-label="Respuesta a ' + esc(s.lector || 'este lector') + '" data-borrador="' + id + '">' + esc(borrador) + '</textarea>' +
+      '<div class="botones">' +
+      '<button class="btn peq" data-accion="responderIdea" data-fila="' + s.fila + '" data-t="' + s.t + '">' + (s.respuesta ? 'Cambiar respuesta' : 'Responder') + '</button>' +
+      '<select data-accion="estadoIdea" data-fila="' + s.fila + '" data-t="' + s.t + '" aria-label="Estado">' +
+      Object.keys(ESTADOS_IDEA).map(k => '<option value="' + esc(k) + '"' + (k === s.estado ? ' selected' : '') + '>' + esc(ESTADOS_IDEA[k]) + '</option>').join('') +
+      '</select></div></div>';
+  }).join('');
+
+  pintar(html);
+}
+
+/* Lo que escribes en una respuesta no se pierde si cambias de filtro o de pestaña. */
+document.addEventListener('input', e => {
+  const t = e.target.closest('textarea[data-borrador]');
+  if (t) E.borradores[t.dataset.borrador] = t.value;
+});
+
+function ideaDe(b) {
+  return (E.datos.sugerencias || []).find(s => s.fila === Number(b.dataset.fila) && s.t === Number(b.dataset.t));
+}
+
+/* ============================================================
+   ACCIONES (los datos van en atributos data-*, nunca en el código)
+   ============================================================ */
+
+async function ejecutar(boton, tarea) {
+  const texto = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = '…';
+
+  try { await tarea(); }
+  catch (e) { tostada((e && e.message) || String(e), true); }
+  finally { boton.disabled = false; boton.textContent = texto; }
+}
+
+/* Botón de dos pasos: el primer toque pide confirmación. */
+function confirmar(boton, textoConfirmar) {
+  if (boton.dataset.listo === '1') return true;
+
+  const original = boton.textContent;
+  boton.dataset.listo = '1';
+  boton.textContent = textoConfirmar;
+
+  setTimeout(() => { boton.dataset.listo = ''; boton.textContent = original; }, 4000);
+  return false;
+}
+
+const ACCIONES = {
+  ir(b) { ir(b.dataset.vista); },
+
+  recargar() { if (E.vista === 'diccionario') cargarDiccionario(); else cargar(); },
+
+  dias(b) { E.dias = Number(b.dataset.dias); cargar(); },
+
+  filtro(s) { E.filtro = s.value; verActividad(); },
+
+  copiar(b) { copiar(b.dataset.texto); },
+
+  actividad(b) { E.filtro = b.dataset.nombre; ir('actividad'); },
+
+  codigo(b) {
+    const l = E.datos.lectores.find(x => x.nombre === b.dataset.nombre);
+    const caja = b.closest('.lector').querySelector('.cod');
+    caja.classList.toggle('oculto');
+    caja.innerHTML = l ? 'Código: <span class="codigo">' + esc(l.codigo) + '</span> ' +
+      '<button class="btn sec peq" data-accion="copiar" data-texto="' + esc(l.codigo) + '">Copiar</button>' : '';
+  },
+
+  invitar(b) {
+    return ejecutar(b, async () => {
+      const r = await api('panelInvitar', $('inv-nombre').value, $('inv-correo').value, $('inv-enviar').checked);
+      E.nuevoAcceso = r;
+      await cargar(true);
+    });
+  },
+
+  enviar(b) {
+    return ejecutar(b, async () => {
+      const r = await api('panelEnviarCodigo', b.dataset.nombre);
+      tostada('Código enviado a ' + r.correo);
+    });
+  },
+
+  revocar(b) {
+    if (!confirmar(b, '¿Seguro? Pulsa otra vez')) return;
+
+    return ejecutar(b, async () => {
+      await api('panelRevocar', b.dataset.nombre);
+      E.nuevoAcceso = null;
+      tostada('Acceso retirado a ' + b.dataset.nombre);
+      await cargar(true);
+    });
+  },
+
+  filtroIdeas(b) { E.filtroIdeas = b.dataset.filtro; verIdeas(); },
+
+  responderIdea(b) {
+    const id = b.dataset.fila + '-' + b.dataset.t;
+    const texto = (E.borradores[id] || '').trim();
+    if (texto.length < 2) { tostada('Escribe la respuesta', true); return; }
+
+    return ejecutar(b, async () => {
+      const r = await api('panelResponderSugerencia', Number(b.dataset.fila), Number(b.dataset.t), texto);
+      const s = ideaDe(b);
+      if (s) {
+        s.respuesta = texto; s.respondida = Date.now(); s.vista = 0;
+        if (s.estado === 'NUEVA') s.estado = 'LEÍDA';
+      }
+      delete E.borradores[id];
+      marcarIdeasNuevas();
+      verIdeas();
+      tostada(r.correoEnviado ? 'Respondido. Le ha llegado también a ' + r.correo
+        : 'Respondido. Lo verá en Augustinus' + (r.correo ? ' (el correo no se pudo enviar)' : ' (no tiene correo guardado)'));
+    });
+  },
+
+  estadoIdea(sel) {
+    const s = ideaDe(sel);
+    const anterior = s ? s.estado : '';
+    sel.disabled = true;
+    api('panelEstadoSugerencia', Number(sel.dataset.fila), Number(sel.dataset.t), sel.value)
+      .then(r => {
+        if (s) s.estado = r.estado;
+        marcarIdeasNuevas();
+        verIdeas();
+        tostada('Marcada como ' + (ESTADOS_IDEA[r.estado] || r.estado).toLowerCase());
+      })
+      .catch(e => { sel.value = anterior; sel.disabled = false; tostada((e && e.message) || String(e), true); });
+  },
+
+  generarFicha(b) {
+    const consulta = b.dataset.q || ($('dicc-consulta') ? $('dicc-consulta').value.trim() : '');
+    if (!consulta) { tostada('Escribe el concepto', true); return; }
+    return ejecutar(b, async () => {
+      tostada('Preparando «' + consulta + '» con Gemini (20–60 s)…');
+      const r = await api('panelGenerarFicha', consulta);
+      tostada('Ficha «' + r.entrada.nombre + '» lista: ' + r.pasajes.length + ' párrafos');
+      await cargarDiccionario(true);
+    });
+  },
+
+  borrarFicha(b) {
+    if (!confirmar(b, '¿Borrar? Pulsa otra vez')) return;
+    return ejecutar(b, async () => {
+      await api('panelBorrarFicha', b.dataset.clave);
+      tostada('Ficha borrada');
+      await cargarDiccionario(true);
+    });
+  },
+
+  descartar(b) {
+    return ejecutar(b, async () => {
+      await api('panelDescartarPendiente', b.dataset.clave);
+      await cargarDiccionario(true);
+    });
+  },
+
+  miCodigo(b) {
+    return ejecutar(b, async () => {
+      E.miCodigo = await api('panelCrearMiCodigo');
+      verDiccionario();
+    });
+  },
+
+  resolver(b) {
+    if (b.dataset.decision === 'rechazar' && !confirmar(b, '¿Seguro? Pulsa otra vez')) return;
+
+    return ejecutar(b, async () => {
+      E.resultado = await api('panelResolver', b.dataset.token, b.dataset.decision);
+      await cargar(true);
+    });
+  }
+};
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-accion]');
+  if (!b || b.tagName === 'SELECT') return;
+  const f = ACCIONES[b.dataset.accion];
+  if (f) f(b);
+});
+
+document.addEventListener('change', e => {
+  const s = e.target.closest('select[data-accion]');
+  if (s && ACCIONES[s.dataset.accion]) ACCIONES[s.dataset.accion](s);
+});
+
+
+/* ============================================================
+   DICCIONARIO: fichas, pendientes y base de datos
+   ============================================================ */
+
+async function cargarDiccionario(silencio) {
+  if (!silencio) pintar('<h1 class="titulo">Diccionario</h1><div class="cargando"><div class="girador"></div>Consultando Neon…</div>');
+  try {
+    E.dicc = await api('panelDiccionario');
+    const n = E.dicc.pendientes.length;
+    $('insignia-dicc').textContent = n;
+    $('insignia-dicc').classList.toggle('oculto', !n);
+    if (E.vista === 'diccionario') verDiccionario();
+  } catch (e) {
+    pintar('<h1 class="titulo">Diccionario</h1><div class="alerta error"><div class="txt"><b>No se pudo leer el estado.</b>' + esc((e && e.message) || e) + '</div></div>');
+  }
+}
+
+function verDiccionario() {
+  const d = E.dicc;
+  if (!d) { cargarDiccionario(); return; }
+  const s = d.estadisticas;
+
+  let html = '<h1 class="titulo">Diccionario</h1><p class="sub">Fichas preparadas, palabras que buscan los lectores y estado de la base de datos.</p>' +
+    d.avisos.map(a => '<div class="alerta aviso"><div class="txt">' + esc(a) + '</div></div>').join('');
+
+  if (E.miCodigo) {
+    html += '<div class="alerta ok"><div class="txt"><b>Tu código de propietario</b><span class="codigo">' + esc(E.miCodigo.codigo) + '</span><br>' +
+      'Entra con él en la web desde tu móvil: con este código se preparan fichas con tu Gemini. No lo compartas.</div>' +
+      '<button class="btn sec peq" data-accion="copiar" data-texto="' + esc(E.miCodigo.codigo) + '">Copiar</button></div>';
+  }
+
+  if (s) {
+    html += '<div class="rejilla">' + cifra(s.fichas, 'fichas') + cifra(s.pendientes, 'pendientes') +
+      cifra(s.obras, 'obras') + cifra(s.parrafos, 'párrafos') + '</div>' +
+      '<div class="tarjeta"><div class="fila-sb"><b>Vectores (búsqueda por significado)</b><span class="nota">' + numero(s.vectores) + ' de ' + numero(s.parrafos) + '</span></div>' +
+      '<div style="margin:8px 0 14px">' + barraProgreso(s.vectores, s.parrafos, '', 'Vectores') + '</div>' +
+      '<div class="fila-sb"><b>Espacio en Neon</b><span class="nota">' + numero(Math.round(s.bytes / 1e6)) + ' MB de 1.024</span></div>' +
+      '<div style="margin-top:8px">' + barraProgreso(s.bytes, 1073741824, s.bytes > 850e6 ? 'rojo' : 'oro', 'Espacio usado') + '</div></div>';
+  }
+
+  html += '<h2 class="seccion">Preparar una ficha</h2><div class="tarjeta">' +
+    '<div class="buscador"><input type="text" id="dicc-consulta" placeholder="Concepto" aria-label="Concepto" maxlength="120">' +
+    '<button class="btn" data-accion="generarFicha">Preparar</button></div>' +
+    '<p class="nota" style="margin:8px 0 0">Usa Gemini: amplía el concepto, elige los párrafos y escribe la síntesis. Máximo ' + d.config.fichasDia +
+    ' fichas nuevas al día · modelo ' + esc(d.config.modeloFicha) + '.</p></div>';
+
+  html += '<h2 class="seccion">Pendientes<span class="cuenta">lo que buscan los lectores y aún no tiene ficha</span></h2>';
+  html += !d.pendientes.length ? '<div class="tarjeta"><div class="vacio" style="padding:14px">Nada pendiente.</div></div>' :
+    '<div class="tarjeta">' + d.pendientes.map(p => '<div class="rank"><span class="n">' + numero(p.veces) + '</span><span class="t">' + esc(p.consulta) +
+      '<span class="nota"> · ' + esc((p.lectores || []).slice(0, 3).join(', ')) + ' · ' + esc(haceTiempo(p.ultima)) + '</span></span>' +
+      '<button class="btn peq" data-accion="generarFicha" data-q="' + esc(p.consulta) + '">Preparar</button>' +
+      '<button class="btn sec peq" data-accion="descartar" data-clave="' + esc(p.clave) + '" aria-label="Descartar ' + esc(p.consulta) + '">✕</button></div>').join('') + '</div>';
+
+  html += '<h2 class="seccion">Fichas<span class="cuenta">' + d.fichas.length + '</span></h2>';
+  html += !d.fichas.length ? '<div class="tarjeta"><div class="vacio" style="padding:14px">Aún no hay fichas.</div></div>' :
+    '<div class="tarjeta">' + d.fichas.slice().sort((a, b) => b.consultas - a.consultas || a.nombre.localeCompare(b.nombre, 'es')).map(f =>
+      '<div class="rank"><span class="n" title="consultas">' + numero(f.consultas) + '</span><span class="t">' + esc(f.nombre) +
+      '<span class="nota"> · ' + f.pasajes + ' párrafos · ' + esc(haceTiempo(f.creada)) + '</span></span>' +
+      '<button class="btn sec peq" data-accion="generarFicha" data-q="' + esc(f.nombre) + '">Rehacer</button>' +
+      '<button class="btn peligro peq" data-accion="borrarFicha" data-clave="' + esc(f.clave) + '">Borrar</button></div>').join('') + '</div>';
+
+  html += '<h2 class="seccion">Tu código de propietario</h2><div class="tarjeta"><p class="nota" style="margin-top:0">' +
+    (d.config.propietarios ? 'Tienes ' + d.config.propietarios + ' código(s) de propietario (salen en «Lectores»). ' : 'Aún no tienes ninguno. ') +
+    'Con él entras en la web como un lector más, pero puedes preparar y rehacer fichas.</p>' +
+    '<button class="btn sec" data-accion="miCodigo">Crear un código de propietario</button></div>' +
+    '<p class="nota" style="text-align:center;margin-top:20px">Actualizado ' + haceTiempo(d.generado) + '</p>';
+
+  pintar(html);
+}
+
+cargar();
+cargarDiccionario(true);
+</script>
+</body>
+</html>

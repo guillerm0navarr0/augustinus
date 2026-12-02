@@ -1,0 +1,32 @@
+# Calcula los vectores en los servidores de GitHub (con tu ordenador apagado).
+# Se lanza solo cada día a las 03:17 (hora de Madrid, aprox.) y también a mano:
+#   GitHub › tu repositorio › Actions › «Vectores» › Run workflow
+# Necesita dos secretos (Settings › Secrets and variables › Actions › New repository secret):
+#   NEON_URL y GEMINI_API_KEY
+# Cuando todos los párrafos tienen vector, cada ejecución termina en segundos sin hacer nada.
+name: Vectores
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: vectores
+  cancel-in-progress: false
+
+jobs:
+  vectores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --omit=dev
+      - run: npm run vectores
+        env:
+          NEON_URL: ${{ secrets.NEON_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
