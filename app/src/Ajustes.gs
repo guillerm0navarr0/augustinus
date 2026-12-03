@@ -22,7 +22,9 @@
  *   GEMINI_API_KEY  tu clave de Gemini (solo la usa el propietario)
  *   Opcionales:
  *     AUGUSTINUS_MODELO_FICHA   modelo para escribir las fichas (por defecto MODELO_TEXTO)
- *     AUGUSTINUS_FICHAS_DIA     máximo de fichas nuevas al día (por defecto 30)
+ *     AUGUSTINUS_FICHAS_DIA     máximo de fichas a mano al día (por defecto 30)
+ *     AUGUSTINUS_LOTE_DIA       máximo de fichas del lote al día (por defecto 150)
+ *     AUGUSTINUS_ESTUDIOS_DIA   máximo de estudios a fondo al día (por defecto 10)
  *     AUGUSTINUS_LOGO_URL       PNG para el icono de la pestaña
  */
 
@@ -41,7 +43,11 @@ const AUGUSTINUS = {
   MAX_POR_OBRA: 5,         // como mucho, tantos párrafos de una misma obra (variedad)
   CANDIDATOS: 150,         // candidatos de cada búsqueda (palabras y significado) antes de mezclar
   CARACTERES_PASAJE: 1100, // de cada párrafo, lo que se manda a Gemini
-  FICHAS_DIA: 30,
+  FICHAS_DIA: 30,          // fichas a mano (tu código) al día
+  LOTE_DIA: 150,           // fichas del lote al día (Panel › Diccionario completo)
+  COBERTURA_VECTORES: 0.95,
+  ESTUDIOS_DIA: 10,        // estudios a fondo al día
+  PASAJES_CAPITULO: 30,    // párrafos que lee Gemini para cada capítulo del estudio // desde qué parte de párrafos con vector se usa la búsqueda por significado
 
   // Búsqueda de los lectores (sin Gemini)
   RESULTADOS: 60,
@@ -60,6 +66,8 @@ function ajustesPropiedades_() {
   try {
     const p = PropertiesService.getScriptProperties().getProperties();
     if (p.AUGUSTINUS_FICHAS_DIA && Number(p.AUGUSTINUS_FICHAS_DIA) >= 0) AUGUSTINUS.FICHAS_DIA = Number(p.AUGUSTINUS_FICHAS_DIA);
+    if (p.AUGUSTINUS_LOTE_DIA && Number(p.AUGUSTINUS_LOTE_DIA) >= 0) AUGUSTINUS.LOTE_DIA = Number(p.AUGUSTINUS_LOTE_DIA);
+    if (p.AUGUSTINUS_ESTUDIOS_DIA && Number(p.AUGUSTINUS_ESTUDIOS_DIA) >= 0) AUGUSTINUS.ESTUDIOS_DIA = Number(p.AUGUSTINUS_ESTUDIOS_DIA);
   } catch (e) { /* sin permisos: valores del código */ }
 }
 ajustesPropiedades_();

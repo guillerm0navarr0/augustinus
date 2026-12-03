@@ -175,8 +175,7 @@ test('panel: solo tú; cifras, pendientes, borrar ficha y código de propietario
   p.ctx.panelDescartarPendiente('Retórica');
   assert.ok(!p.ctx.panelDiccionario().pendientes.some(x => x.clave === 'retorica'));
 
-  // (el Gemini de prueba siempre contesta «Sacerdocio», así que la ficha de «gracia» se guardó como Sacerdocio)
-  const borradas = p.ctx.panelBorrarFicha('sacerdocio');
+  const borradas = p.ctx.panelBorrarFicha('gracia');
   assert.equal(borradas.borradas, 1);
 
   const c = p.ctx.panelCrearMiCodigo();
@@ -205,4 +204,148 @@ test('a un lector no se le enseñan errores internos; a ti sí', () => {
   });
   assert.throws(() => roto.ctx.webObras(LECTORA), /^Error: No se pudo completar la operación/);
   assert.throws(() => roto.ctx.webObras(DUENO), /does not exist/);
+});
+
+
+test('sin vectores suficientes: la ficha elige párrafos solo por palabras (sin gastar el vector)', () => {
+  const guardados = pg.consulta("select count(*) as n from parrafos where embedding is not null")[0].n;
+  pg.consulta("update parrafos set embedding = null where id > 2"); // 2 de 12: muy por debajo del 95 %
+  try {
+    const { p, gemini } = proyecto();
+    const f = p.ctx.webGenerarFicha(DUENO, 'misericordia');
+    assert.equal(f.entrada.nombre, 'Misericordia');
+    assert.ok(!gemini.some(g => /:batchEmbedContents$/.test(g.url)), 'sin vector de consulta');
+    assert.ok(f.pasajes.every(x => /misericordia/i.test(x.texto)));
+    assert.equal(pg.consulta("select vectores from fichas where clave = 'misericordia'")[0].vectores, 'f');
+  } finally {
+    // Volver a dejar los vectores para el resto de pruebas.
+    for (const o of OBRAS) o.parrafos.forEach((pp, i) => {
+      const v = vectorFalso('title: ' + o.titulo + ' · ' + pp.seccion + ' | text: ' + pp.texto);
+      const n = Math.sqrt(v.reduce((s, x) => s + x * x, 0));
+      pg.consulta('update parrafos set embedding = $1::halfvec where texto = $2', ['[' + v.map(x => x / n).join(',') + ']', pp.texto]);
+    });
+    assert.equal(pg.consulta("select count(*) as n from parrafos where embedding is not null")[0].n, guardados);
+  }
+});
+
+test('rehacer una ficha conserva su entrada y sus términos (no vuelve a ampliar el concepto)', () => {
+  const { p, gemini } = proyecto();
+  p.ctx.webGenerarFicha(DUENO, 'sacerdocio');
+  const antes = pg.consulta("select terminos from conceptos where clave = 'sacerdocio'")[0].terminos;
+  gemini.length = 0;
+  const f = p.ctx.webGenerarFicha(DUENO, 'Sacerdocio', 'sacerdocio');
+  assert.equal(f.entrada.clave, 'sacerdocio');
+  assert.equal(gemini.filter(g => /:generateContent$/.test(g.url)).length, 1, 'solo la síntesis');
+  assert.equal(pg.consulta("select terminos from conceptos where clave = 'sacerdocio'")[0].terminos, antes);
+  assert.equal(pg.consulta("select vectores from fichas where clave = 'sacerdocio'")[0].vectores, 't');
+});
+
+test('lote: Gemini propone, se encola sin duplicados, procesarCola hace las fichas y se apaga sola', () => {
+  proyecto().p.ctx.webGenerarFicha(DUENO, 'sacerdocio'); // que exista, aunque esta prueba se ejecute sola
+  const { p } = proyecto(); // (en Apps Script cada llamada empieza de cero: aquí, un proyecto nuevo)
+  pg.consulta("delete from conceptos where clave in ('gracia', 'caridad', 'tiempo')");
+  assert.throws(() => p.ctx.panelEncolar('Gracia'), /propietario/);
+  assert.throws(() => p.ctx.procesarCola({}), /propietario/, 'solo tú o tu activador');
+
+  p.ctx.__propietario = true;
+  const propuesta = p.ctx.panelProponerEntradas(100);
+  igual(propuesta.lista, ['Caridad', 'Gracia', 'Tiempo'], 'sin Sacerdocio (ya tiene ficha) ni duplicados');
+
+  const e = p.ctx.panelEncolar('1. Caridad\n- Sacerdotal\nTiempo, gracia\nFallo');
+  assert.equal(e.anadidas, 4, 'Sacerdotal ya tiene ficha (es un alias de Sacerdocio)');
+  assert.equal(p.ctx.__disparadores.length, 1);
+  assert.equal(p.ctx.__disparadores[0].funcion, 'procesarCola');
+  p.ctx.__propietario = false;
+
+  // El activador (ya sin tu sesión) hace el trabajo.
+  const r = p.ctx.procesarCola({ triggerUid: 'd0' });
+  assert.equal(r.estado, 'terminado');
+  assert.equal(r.hechas + r.saltadas, 3);
+  assert.equal(r.fallos, 3, '«Fallo»: tres intentos y queda con error');
+  assert.equal(p.ctx.__disparadores.length, 0, 'cola vacía: se quita el activador');
+  for (const c of ['caridad', 'tiempo', 'gracia']) assert.equal(pg.consulta('select count(*) as n from fichas where clave = $1', [c])[0].n, '1', c);
+
+  p.ctx.__propietario = true;
+  const d = p.ctx.panelDiccionario();
+  assert.equal(d.cola.errores, 1);
+  assert.equal(d.cola.listaErrores[0].consulta, 'Fallo');
+  assert.match(d.cola.listaErrores[0].error, /HTTP 500/);
+  assert.equal(d.cola.pendientes, 0);
+  assert.equal(d.cola.usaVectores, true);
+
+  // Rehacer: solo las hechas sin vectores, o todas.
+  pg.consulta("update fichas set vectores = (clave <> 'tiempo')");
+  assert.equal(p.ctx.panelRehacerTodas('sin_vectores').encoladas, 1);
+  assert.ok(p.ctx.panelRehacerTodas('todas').encoladas >= 4);
+  p.ctx.panelCola('vaciar');
+  assert.equal(p.ctx.panelDiccionario().cola.pendientes, 0);
+});
+
+test('lote: tope diario y pausa', () => {
+  pg.consulta('delete from cola_fichas');
+  pg.consulta("delete from conceptos where clave in ('fe', 'esperanza')");
+  const { p } = proyecto({ propiedades: { AUGUSTINUS_LOTE_DIA: '1' } });
+  p.ctx.__propietario = true;
+  p.ctx.panelEncolar('Fe\nEsperanza');
+  p.ctx.__propietario = false;
+
+  const r = p.ctx.procesarCola({ triggerUid: 'd0' });
+  assert.equal(r.estado, 'tope diario');
+  assert.ok(r.hechas + r.saltadas <= 1);
+  assert.equal(p.ctx.procesarCola({ triggerUid: 'd0' }).estado, 'esperando', 'no vuelve a intentarlo hasta dentro de 3 h');
+
+  p.ctx.__propietario = true;
+  const c = p.ctx.panelCola('pausar');
+  assert.equal(c.pausa, true);
+  assert.equal(c.pendientes, 1);
+  assert.equal(p.ctx.procesarCola().estado, 'en pausa');
+  p.ctx.panelCola('vaciar');
+});
+
+
+test('estudio a fondo: solo lo pides tú, se prepara por pasos, lo leen todos y al rehacerlo sigue visible', () => {
+  pg.consulta('delete from cola_fichas');
+  proyecto().p.ctx.webGenerarFicha(DUENO, 'sacerdocio');
+
+  assert.throws(() => proyecto().p.ctx.webPedirEstudio(LECTORA, 'sacerdocio'), /Solo el propietario/);
+  const pedido = proyecto().p;
+  assert.equal(pedido.ctx.webPedirEstudio(DUENO, 'sacerdotal').clave, 'sacerdocio', 'por un alias también');
+  assert.equal(pedido.ctx.__disparadores.length, 1);
+
+  // Antes de prepararse: la ficha avisa de que está en marcha; el lector aún no tiene estudio.
+  const f0 = proyecto().p.ctx.webDiccionario(LECTORA, 'sacerdocio', 'diccionario');
+  assert.equal(f0.estudio.estado, 'pendiente');
+  assert.equal(f0.estudio.publicado, false);
+  assert.equal(proyecto().p.ctx.webEstudio(LECTORA, 'sacerdocio').estudio, null);
+
+  // El activador (que instalaste al pedirlo): índice, 3 capítulos y cierre.
+  const { p: q, gemini: gq } = proyecto();
+  q.ctx.__disparadores.push({ funcion: 'procesarCola', id: 'd0' });
+  assert.throws(() => q.ctx.procesarCola({ triggerUid: 'otro' }), /propietario/, 'un activador que no es tuyo no pasa');
+  const r2 = q.ctx.procesarCola({ triggerUid: 'd0' });
+  assert.equal(r2.estudios, 1);
+  const llamadas = gq.filter(g => /:generateContent$/.test(g.url)).length;
+  assert.equal(llamadas, 5, 'índice + 3 capítulos + cierre');
+
+  const e = proyecto().p.ctx.webEstudio(LECTORA, 'sacerdocio');
+  assert.equal(e.estado, 'hecho');
+  assert.equal(e.nombre, 'Sacerdocio');
+  igual(e.estudio.capitulos.map(c => c.titulo), ['Cristo, único sacerdote', 'El pueblo sacerdotal', 'El ministerio']);
+  assert.ok(!/999/.test(JSON.stringify(e.estudio)), 'la cita inventada se quita');
+  assert.ok(!/\[3\]/.test(e.estudio.introduccion), 'la introducción va sin citas');
+  // Cada [n] citado tiene su párrafo, y los números no se repiten.
+  const citados = new Set();
+  e.estudio.capitulos.forEach(c => c.texto.replace(/\[([\d,\s]+)\]/g, (m, g) => { g.split(',').forEach(n => citados.add(Number(n))); }));
+  igual([...citados].sort((a, b) => a - b), e.pasajes.map(x => x.n));
+  assert.equal(new Set(e.pasajes.map(x => x.id)).size, e.pasajes.length);
+
+  const f1 = proyecto().p.ctx.webDiccionario(LECTORA, 'sacerdocio', 'diccionario');
+  assert.equal(f1.estudio.publicado, true);
+
+  // Rehacer: mientras se prepara, el lector sigue viendo el publicado.
+  proyecto().p.ctx.webPedirEstudio(DUENO, 'sacerdocio');
+  const e2 = proyecto().p.ctx.webEstudio(LECTORA, 'sacerdocio');
+  assert.equal(e2.estado, 'pendiente');
+  assert.equal(e2.estudio.capitulos.length, 3);
+  pg.consulta("update estudios set estado = 'hecho', borrador = null");
 });

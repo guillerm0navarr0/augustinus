@@ -33,7 +33,7 @@ cd $HOME\Documents\augustinus
 npm install
 npm test
 ```
-`npm test` debe acabar con **32 pruebas, 0 fallos**.
+`npm test` debe acabar con **39 pruebas, 0 fallos**.
 
 ### 2. Crea la base de datos en Neon
 1. Entra en **neon.com** y regístrate (gratis y sin tarjeta). Crea un proyecto `augustinus`, con región **Europe (Frankfurt)**.
@@ -138,6 +138,25 @@ Crea en github.com un repositorio **privado** `augustinus` y súbelo con `git re
 4. **Se guarda.** Todos la ven al instante, sin Gemini. Las formas de la palabra (*sacerdotal*) llevan a la misma entrada.
 
 Cada ficha cuesta 2 llamadas de texto y 1 de vector. Hay un tope de 30 fichas nuevas al día, que cambias con la propiedad `AUGUSTINUS_FICHAS_DIA`. Para usar un modelo más potente solo en las fichas, pon la propiedad `AUGUSTINUS_MODELO_FICHA`.
+
+## Diccionario completo (fichas en lote)
+En **Panel › Diccionario › Diccionario completo**:
+1. **Proponer entradas con Gemini**: te da unas 400 entradas (Amor, Gracia, Interioridad, Pecado original, Sacerdocio…), sin las que ya tienen ficha.
+2. **Revisa la lista**: quita, añade o pega la tuya (una entrada por línea).
+3. **Preparar todas**: se activa `procesarCola` cada 10 minutos y las fichas se hacen solas, hasta 150 al día (`AUGUSTINUS_LOTE_DIA`). Si Gemini corta por cuota, espera y sigue. Cuando termina, el activador se quita solo.
+
+En el Panel ves el avance («118 de 400 hechas»), los errores (con «Reintentar») y botones para pausar o vaciar.
+
+**Vectores y «Rehacer»:** mientras haya menos del 95 % de párrafos con vector, las fichas eligen los párrafos solo por palabras, porque con pocos vectores solo saldrían las obras ya vectorizadas. Cuando se llegue, la búsqueda por significado se activa sola, y el botón **«Rehacer las hechas sin vectores»** las vuelve a escribir. Cada ficha conserva su entrada y sus términos, y los lectores ven la versión anterior hasta que está la nueva.
+
+## Estudio a fondo
+Desarrolla al máximo una entrada que ya tiene ficha: un estudio de 8–15 páginas, con índice, introducción, un capítulo por aspecto y conclusión. Cada capítulo hace su propia búsqueda de párrafos y cita [n]; los textos citados van al final, agrupados por obra.
+- **Lo pides tú:** desde la ficha, con el botón «Estudio a fondo», o desde el Panel (botón «Estudio» en cada ficha). Se prepara en segundo plano en 10–20 minutos (lo hace `procesarCola` cada 5 minutos, por pasos, antes que las fichas del lote). Tope: 10 al día (`AUGUSTINUS_ESTUDIOS_DIA`).
+- **Lo leen todos:** en la ficha aparece la pestaña «Ficha | Estudio a fondo». También se descarga en Word.
+- **Al rehacerlo,** los lectores siguen viendo el anterior hasta que está el nuevo. Con vectores, cada capítulo también busca por significado.
+
+## Logo
+`logo.svg` y `logo.png` son el logo de Augustinus: corazón con llama atravesado por una flecha sobre un libro abierto, el emblema agustiniano. El de la cabecera de la web ya está dentro de `Index.html`. Si quieres que también salga en la pestaña del navegador y en el icono del móvil, sube `logo.png` a un sitio público y pon su dirección en la propiedad `AUGUSTINUS_LOGO_URL`.
 
 ## Neon gratuito: lo que conviene saber
 - **Espacio:** 1 GB por proyecto. El texto de Agustín con sus índices y vectores debería quedarse en unos 400–500 MB. `npm run estado` y el Panel te dicen cuánto ocupa.

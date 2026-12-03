@@ -21,7 +21,8 @@ function ficha(nombre, alias, propietario = false) {
     entrada: { clave: nombre.toLowerCase(), nombre, descripcion: 'Mediación de Cristo.', terminos: ['sacerdocio', 'sacerdote', 'sacerdotal'], latin: ['sacerdotium'],
       relacionados: [{ nombre: 'Sacrificio', ficha: true }, { nombre: 'Obispo', ficha: false }] },
     sintesis: { resumen: 'Cristo es el único sacerdote [1].', apartados: [{ titulo: 'Cristo', texto: 'Sacerdote y víctima [1, 2].\n\nY los fieles [3].' }], claves: [1], limites: 'Faltan pasajes sobre el sacerdocio de los obispos.' },
-    pasajes: PASAJES, creada: Date.now(), modelo: 'm', puedeGenerar: propietario
+    pasajes: PASAJES, creada: Date.now(), modelo: 'm', puedeGenerar: propietario,
+    estudio: nombre === 'Sacerdocio' ? { estado: 'hecho', publicado: true, paso: 0, pasos: 0, hecho: Date.now() } : null
   };
 }
 
@@ -69,6 +70,13 @@ async function abrirWeb({ codigo = 'ana123', propietario = false, ubicacion = {}
                   { id: 2, slug: 'confessioni', titulo: 'Las Confesiones', categoria: 'Autobiográficas', tomo: '2', parrafos: 500 }]);
                 else if (prop === 'webIndiceObra') ok(Array.from({ length: 20 }, (_, i) => ({ s: 'Libro ' + (i + 1), o: i * 10 + 1 })));
                 else if (prop === 'webMisSugerencias') ok([]);
+                else if (prop === 'webEstudio') ok({ estado: 'hecho', hecho: Date.now(), nombre: 'Sacerdocio', descripcion: 'd', terminos: ['sacerdocio'],
+                  estudio: { introduccion: 'Introducción del estudio.', conclusion: 'Conclusión.', vectores: false, modelo: 'm', capitulos: [
+                    { titulo: 'Cristo, único sacerdote', texto: 'Primer párrafo [7].\n\nSegundo [7, 9].', claves: [7] },
+                    { titulo: 'El pueblo sacerdotal', texto: 'Los fieles [9].', claves: [] }] },
+                  pasajes: [{ n: 7, id: 70, obra: 2, orden: 40, titulo: 'Sermones', categoria: 'Homiléticas', seccion: 'Sermón 1', numero: '', texto: 'Texto siete sobre el sacerdocio.' },
+                    { n: 9, id: 90, obra: 2, orden: 41, titulo: 'Sermones', categoria: 'Homiléticas', seccion: 'Sermón 2', numero: '', texto: 'Texto nueve.' }] });
+                else if (prop === 'webPedirEstudio') propietario ? ok({ clave: args[1], estado: 'pendiente' }) : ko(new Error('Solo el propietario puede preparar estudios.'));
                 else ko(new Error('sin simular: ' + prop));
               }, 3);
             };
@@ -215,4 +223,46 @@ test('panel: pestaña Diccionario con pendientes, fichas y preparar', async () =
   d.querySelector('button[data-accion="generarFicha"][data-q="Gracia"]').click();
   await espera(40);
   assert.ok(llamadas.some(l => l[0] === 'panelGenerarFicha' && l[1] === 'Gracia'));
+});
+
+
+test('estudio a fondo: pestaña en la ficha, capítulos con citas que abren su párrafo y Word', async () => {
+  const { w, d, llamadas, buscar } = await abrirWeb();
+  await buscar('sacerdocio');
+  const pestanas = [...d.querySelectorAll('#resultado .segmentos button')];
+  assert.deepEqual(pestanas.map(b => b.textContent), ['Ficha', 'Estudio a fondo']);
+  assert.ok(![...d.querySelectorAll('#resultado .btn')].some(b => /Estudio a fondo|Rehacer el estudio/.test(b.textContent)), 'un lector no lo pide');
+
+  pestanas[1].click();
+  await espera(40);
+  assert.ok(llamadas.some(l => l[0] === 'webEstudio' && l[2] === 'sacerdocio'));
+  const r = d.getElementById('resultado');
+  assert.deepEqual([...r.querySelectorAll('.sintesis h2')].map(h => h.textContent), ['Introducción', '1. Cristo, único sacerdote', '2. El pueblo sacerdotal', 'Conclusión']);
+  assert.equal(r.querySelectorAll('.sintesis button.cita').length, 4);
+  assert.match(r.textContent, /Textos citados/);
+
+  r.querySelector('.sintesis button.cita').click(); // [7] → obra 2, orden 40
+  await espera(40);
+  assert.deepEqual(llamadas.filter(l => l[0] === 'webLeer').pop().slice(2), [2, 38, 5]);
+  w.cerrarHoja();
+
+  w.descargarEstudio();
+  assert.match(d.getElementById('barra-descarga').textContent, /Descargar en Word/);
+
+  // Volver a la ficha y buscar otra cosa deja la vista en «Ficha».
+  d.querySelectorAll('#resultado .segmentos button')[0].click();
+  await espera(10);
+  assert.ok(d.querySelector('#resultado .sintesis .resumen'));
+});
+
+test('estudio a fondo: el propietario lo pide y ve el aviso de que se está preparando', async () => {
+  const { d, llamadas, buscar } = await abrirWeb({ codigo: 'pyo456', propietario: true });
+  await buscar('sacerdocio');
+  const boton = [...d.querySelectorAll('#resultado .btn')].find(b => b.textContent === 'Rehacer el estudio');
+  assert.ok(boton);
+  boton.click();
+  await espera(40);
+  assert.ok(llamadas.some(l => l[0] === 'webPedirEstudio' && l[2] === 'sacerdocio'));
+  assert.match(d.getElementById('resultado').textContent, /Preparando el estudio a fondo/);
+  assert.match(d.getElementById('resultado').textContent, /Mientras, se ve el anterior/);
 });

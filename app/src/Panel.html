@@ -101,7 +101,7 @@
 <script>
 /* esc, $, tostada, numero, haceTiempo, fechaHora, barraProgreso... están en Comun.html (v2.0). */
 
-const E = { vista: 'resumen', datos: null, dias: 30, filtro: '', nuevoAcceso: null, resultado: null, dicc: null, consultaFicha: '', miCodigo: null, filtroIdeas: 'pendientes', borradores: {} };
+const E = { vista: 'resumen', datos: null, dias: 30, filtro: '', nuevoAcceso: null, resultado: null, dicc: null, consultaFicha: '', miCodigo: null, propuesta: '', filtroIdeas: 'pendientes', borradores: {} };
 
 function api(funcion, ...args) {
   return new Promise((resolver, rechazar) => {
@@ -502,7 +502,7 @@ const ACCIONES = {
     if (!consulta) { tostada('Escribe el concepto', true); return; }
     return ejecutar(b, async () => {
       tostada('Preparando «' + consulta + '» con Gemini (20–60 s)…');
-      const r = await api('panelGenerarFicha', consulta);
+      const r = await api('panelGenerarFicha', consulta, b.dataset.clave || '');
       tostada('Ficha «' + r.entrada.nombre + '» lista: ' + r.pasajes.length + ' párrafos');
       await cargarDiccionario(true);
     });
@@ -520,6 +520,52 @@ const ACCIONES = {
   descartar(b) {
     return ejecutar(b, async () => {
       await api('panelDescartarPendiente', b.dataset.clave);
+      await cargarDiccionario(true);
+    });
+  },
+
+  proponer(b) {
+    return ejecutar(b, async () => {
+      tostada('Gemini está preparando la lista (unos 30–60 s)…');
+      const r = await api('panelProponerEntradas', 400);
+      E.propuesta = r.lista.join('\n');
+      verDiccionario();
+      tostada(r.lista.length + ' entradas propuestas. Revísalas antes de preparar.');
+    });
+  },
+
+  encolar(b) {
+    const texto = $('lote-lista') ? $('lote-lista').value : '';
+    if (!texto.trim()) { tostada('La lista está vacía', true); return; }
+    return ejecutar(b, async () => {
+      const r = await api('panelEncolar', texto);
+      E.propuesta = '';
+      tostada(r.anadidas + ' en cola' + (r.saltadas ? ' · ' + r.saltadas + ' ya tenían ficha o estaban en cola' : ''));
+      await cargarDiccionario(true);
+    });
+  },
+
+  rehacerTodas(b) {
+    if (!confirmar(b, '¿Seguro? Pulsa otra vez')) return;
+    return ejecutar(b, async () => {
+      const r = await api('panelRehacerTodas', b.dataset.cuales);
+      tostada(r.encoladas + ' fichas en cola para rehacer');
+      await cargarDiccionario(true);
+    });
+  },
+
+  cola(b) {
+    if (b.dataset.op === 'vaciar' && !confirmar(b, '¿Vaciar? Pulsa otra vez')) return;
+    return ejecutar(b, async () => {
+      await api('panelCola', b.dataset.op);
+      await cargarDiccionario(true);
+    });
+  },
+
+  estudio(b) {
+    return ejecutar(b, async () => {
+      await api('panelPedirEstudio', b.dataset.clave);
+      tostada('Estudio a fondo en marcha (10–20 min)');
       await cargarDiccionario(true);
     });
   },
@@ -557,6 +603,69 @@ document.addEventListener('change', e => {
 /* ============================================================
    DICCIONARIO: fichas, pendientes y base de datos
    ============================================================ */
+
+/* Diccionario completo en lote: lista → cola → fichas solas cada 10 minutos. */
+function htmlLote(c) {
+  if (!c) return '';
+  const pct = x => Math.floor(x * 100) + ' %';
+  const total = c.pendientes + c.hechas + c.errores;
+  let estado;
+  if (c.pausa) estado = 'En pausa';
+  else if (c.espera > Date.now()) estado = 'Esperando a la cuota de Gemini o al tope del día: sigue a las ' +
+    new Date(c.espera).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  else if (c.pendientes && c.activo) estado = 'Trabajando: prepara unas fichas cada 10 minutos';
+  else if (c.pendientes) estado = 'Hay fichas en cola pero el lote no está activo: pulsa «Reanudar»';
+  else estado = total ? 'Terminado' : 'Sin lista todavía';
+
+  let h = '<h2 class="seccion">Diccionario completo<span class="cuenta">fichas en lote</span></h2><div class="tarjeta">';
+
+  if (total) {
+    h += '<div class="fila-sb"><b>' + numero(c.hechas) + ' de ' + numero(total) + ' hechas</b><span class="nota">hoy ' + c.hoy + ' de ' + c.topeDia + '</span></div>' +
+      '<div style="margin:8px 0">' + barraProgreso(c.hechas, total, '', 'Fichas del lote') + '</div>' +
+      '<p class="nota" style="margin:0 0 10px">' + esc(estado) + (c.siguientes.length && c.pendientes ? ' · siguientes: ' + esc(c.siguientes.join(', ')) : '') + '</p>' +
+      '<div class="botones" style="margin-top:0">' +
+      (c.pausa ? '<button class="btn sec peq" data-accion="cola" data-op="reanudar">Reanudar</button>'
+        : (c.pendientes ? '<button class="btn sec peq" data-accion="cola" data-op="pausar">Pausar</button>' : '')) +
+      (c.pendientes ? '<button class="btn sec peq" data-accion="cola" data-op="vaciar">Vaciar la cola</button>' : '') +
+      (c.errores ? '<button class="btn sec peq" data-accion="cola" data-op="reintentar">Reintentar ' + c.errores + ' con error</button>' : '') +
+      (c.hechas && !c.pendientes ? '<button class="btn sec peq" data-accion="cola" data-op="limpiar">Limpiar historial</button>' : '') + '</div>';
+    if (c.listaErrores.length) {
+      h += '<details style="margin-top:8px"><summary class="nota">Ver errores</summary>' + c.listaErrores.slice(0, 30).map(x =>
+        '<p class="nota" style="margin:6px 0"><b>' + esc(x.consulta) + '</b>: ' + esc(x.error || '') + '</p>').join('') + '</details>';
+    }
+    h += '<hr style="border:none;border-top:1px solid var(--linea);margin:14px 0">';
+  }
+
+  const estudios = (c.estudios || []).filter(e => e.estado !== 'hecho' || !e.publicado);
+  if (estudios.length) {
+    const etiqueta = e => e.estado === 'error' ? 'error: ' + e.error
+      : e.estado === 'hecho' ? 'hecho' : e.pasos ? 'capítulo ' + Math.min(e.paso + 1, e.pasos) + ' de ' + e.pasos : 'en cola';
+    h += '<div class="titulo-mini" style="margin-top:0">Estudios a fondo</div>' + estudios.map(e =>
+      '<div class="rank"><span class="t">' + esc(e.nombre) + '<span class="nota"> · ' + esc(etiqueta(e)) + '</span></span>' +
+      (e.estado === 'error' ? '<button class="btn sec peq" data-accion="estudio" data-clave="' + esc(e.clave) + '">Reintentar</button>' : '') + '</div>').join('') +
+      '<hr style="border:none;border-top:1px solid var(--linea);margin:14px 0">';
+  }
+
+  h += '<p class="nota" style="margin-top:0">1. Pide la lista a Gemini (o pega la tuya, una entrada por línea). 2. Quita o añade lo que quieras. 3. «Preparar todas»: ' +
+    'se harán solas, hasta ' + c.topeDia + ' al día. Las que ya tienen ficha se saltan.</p>' +
+    '<div class="botones" style="margin-top:0"><button class="btn sec" data-accion="proponer">Proponer entradas con Gemini</button></div>' +
+    '<textarea id="lote-lista" rows="' + (E.propuesta ? 10 : 4) + '" style="width:100%;margin-top:10px" placeholder="Gracia\nPecado original\nSacerdocio\n…">' +
+    esc(E.propuesta || '') + '</textarea>' +
+    (E.propuesta ? '<p class="nota" style="margin:6px 0 0">' + E.propuesta.split('\n').filter(Boolean).length + ' entradas</p>' : '') +
+    '<div class="botones"><button class="btn" data-accion="encolar">Preparar todas</button></div>';
+
+  // Vectores y «Rehacer todas»
+  h += '<hr style="border:none;border-top:1px solid var(--linea);margin:14px 0">' +
+    '<div class="fila-sb"><b>Búsqueda por significado</b><span class="nota">' + (c.usaVectores ? 'activa' : 'desde el ' + pct(c.umbral) + ' de vectores') + '</span></div>' +
+    '<p class="nota" style="margin:6px 0 10px">Vectores: ' + pct(c.cobertura) + '. ' + (c.usaVectores
+      ? 'Las fichas nuevas ya usan palabras y significado. ' + (c.sinVectores ? c.sinVectores + ' fichas se hicieron solo con palabras: rehazlas para mejorarlas.' : '')
+      : 'Mientras tanto, las fichas eligen los párrafos solo por palabras. Cuando llegue, rehaz las fichas para mejorarlas.') + '</p>' +
+    '<div class="botones" style="margin-top:0">' +
+    (c.sinVectores ? '<button class="btn' + (c.usaVectores ? '' : ' sec') + ' peq" data-accion="rehacerTodas" data-cuales="sin_vectores">Rehacer las ' + c.sinVectores + ' hechas sin vectores</button>' : '') +
+    '<button class="btn sec peq" data-accion="rehacerTodas" data-cuales="todas">Rehacer todas</button></div>';
+
+  return h + '</div>';
+}
 
 async function cargarDiccionario(silencio) {
   if (!silencio) pintar('<h1 class="titulo">Diccionario</h1><div class="cargando"><div class="girador"></div>Consultando Neon…</div>');
@@ -600,6 +709,8 @@ function verDiccionario() {
     '<p class="nota" style="margin:8px 0 0">Usa Gemini: amplía el concepto, elige los párrafos y escribe la síntesis. Máximo ' + d.config.fichasDia +
     ' fichas nuevas al día · modelo ' + esc(d.config.modeloFicha) + '.</p></div>';
 
+  html += htmlLote(d.cola);
+
   html += '<h2 class="seccion">Pendientes<span class="cuenta">lo que buscan los lectores y aún no tiene ficha</span></h2>';
   html += !d.pendientes.length ? '<div class="tarjeta"><div class="vacio" style="padding:14px">Nada pendiente.</div></div>' :
     '<div class="tarjeta">' + d.pendientes.map(p => '<div class="rank"><span class="n">' + numero(p.veces) + '</span><span class="t">' + esc(p.consulta) +
@@ -612,7 +723,8 @@ function verDiccionario() {
     '<div class="tarjeta">' + d.fichas.slice().sort((a, b) => b.consultas - a.consultas || a.nombre.localeCompare(b.nombre, 'es')).map(f =>
       '<div class="rank"><span class="n" title="consultas">' + numero(f.consultas) + '</span><span class="t">' + esc(f.nombre) +
       '<span class="nota"> · ' + f.pasajes + ' párrafos · ' + esc(haceTiempo(f.creada)) + '</span></span>' +
-      '<button class="btn sec peq" data-accion="generarFicha" data-q="' + esc(f.nombre) + '">Rehacer</button>' +
+      '<button class="btn sec peq" data-accion="generarFicha" data-q="' + esc(f.nombre) + '" data-clave="' + esc(f.clave) + '">Rehacer</button>' +
+      '<button class="btn sec peq" data-accion="estudio" data-clave="' + esc(f.clave) + '">Estudio</button>' +
       '<button class="btn peligro peq" data-accion="borrarFicha" data-clave="' + esc(f.clave) + '">Borrar</button></div>').join('') + '</div>';
 
   html += '<h2 class="seccion">Tu código de propietario</h2><div class="tarjeta"><p class="nota" style="margin-top:0">' +
@@ -623,6 +735,9 @@ function verDiccionario() {
 
   pintar(html);
 }
+
+// Lo que escribes en la lista del lote no se pierde al refrescar el panel.
+document.addEventListener('input', e => { if (e.target && e.target.id === 'lote-lista') E.propuesta = e.target.value; });
 
 cargar();
 cargarDiccionario(true);

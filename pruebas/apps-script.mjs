@@ -90,7 +90,11 @@ export function cargarProyecto(proyecto = 'app', { propiedades = {}, responder =
     SpreadsheetApp: { getActiveSpreadsheet: () => libro, openById: () => libro },
     MailApp: { getRemainingDailyQuota: () => 100, sendEmail: o => { llamadas.correos.push(o); } },
     Session: { getActiveUser: () => ({ getEmail: () => (ctx.__propietario ? 'yo@x' : '') }), getEffectiveUser: () => ({ getEmail: () => 'yo@x' }), getScriptTimeZone: () => 'Europe/Madrid' },
-    ScriptApp: { getProjectTriggers: () => [] },
+    ScriptApp: {
+      getProjectTriggers: () => ctx.__disparadores.map(d => ({ getHandlerFunction: () => d.funcion, getUniqueId: () => d.id })),
+      newTrigger: funcion => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => { ctx.__disparadores.push({ funcion, id: 'd' + ctx.__disparadores.length }); } }) }) }),
+      deleteTrigger: t => { ctx.__disparadores = ctx.__disparadores.filter(d => d.id !== t.getUniqueId()); }
+    },
     HtmlService: {},
     UrlFetchApp: {
       fetchAll(ps) { llamadas.fetchAll.push(ps); return ps.map(responder); },
@@ -98,6 +102,7 @@ export function cargarProyecto(proyecto = 'app', { propiedades = {}, responder =
     }
   };
   ctx.__propietario = propietario;
+  ctx.__disparadores = [];
   vm.createContext(ctx);
 
   const src = join(RAIZ, proyecto, 'src');

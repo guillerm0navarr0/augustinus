@@ -1,6 +1,6 @@
 // Cliente mínimo de Neon por HTTPS (el mismo que usa la web en Apps Script): POST https://<host>/sql
 // Sin dependencias: Node 20+ trae fetch.
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -115,8 +115,10 @@ export function partirSQL(texto) {
 }
 
 export async function aplicarEsquema(neon, log = console.log) {
-  const sql = readFileSync(join(RAIZ, 'sql', '001_esquema.sql'), 'utf8');
-  const sentencias = partirSQL(sql);
-  for (const s of sentencias) await neon.sql(s);
-  log(`✔ Esquema aplicado (${sentencias.length} sentencias).`);
+  const archivos = readdirSync(join(RAIZ, 'sql')).filter(n => /^\d+_.*\.sql$/.test(n) && !/revertir/.test(n)).sort();
+  let n = 0;
+  for (const archivo of archivos) {
+    for (const s of partirSQL(readFileSync(join(RAIZ, 'sql', archivo), 'utf8'))) { await neon.sql(s); n++; }
+  }
+  log(`✔ Esquema aplicado (${archivos.join(', ')}: ${n} sentencias).`);
 }

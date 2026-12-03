@@ -91,7 +91,7 @@ function soloConAcceso_() {
 
 /** Funciones públicas que NO se envuelven: las de la web (se protegen solas con el código) y las del editor. */
 const FUNCIONES_LIBRES_ = ['doGet', 'webEntrar', 'webDiccionario', 'webGenerarFicha', 'webEntradas', 'webObras', 'webLeer',
-  'webIndiceObra', 'webSugerir', 'webMisSugerencias', 'invitarLector', 'revocarLector', 'listarLectores', 'resumenActividad',
+  'webIndiceObra', 'webEstudio', 'webPedirEstudio', 'webSugerir', 'webMisSugerencias', 'invitarLector', 'revocarLector', 'listarLectores', 'resumenActividad',
   'comprobarLector', 'webSolicitarAcceso', 'webResolverSolicitud', 'listarSolicitudes', 'autorizarCorreo', 'auditarFunciones',
   'crearMiCodigo'];
 
@@ -427,12 +427,26 @@ function webDiccionario(token, consulta, modo) {
 }
 
 
-/** Preparar (o rehacer) la ficha de un concepto con Gemini. SOLO el propietario. */
-function webGenerarFicha(token, consulta) {
+/** Preparar la ficha de un concepto con Gemini, o rehacer la de una entrada (clave). SOLO el propietario. */
+function webGenerarFicha(token, consulta, claveRehacer) {
   return lector_(token, () => {
     if (!puedeUsarGemini_()) throw new Error('Solo el propietario puede preparar fichas.');
-    return generarFicha_(String(consulta || '').slice(0, 120));
+    return generarFicha_(String(consulta || '').slice(0, 120), { clave: String(claveRehacer || '').slice(0, 80) });
   }, ['ficha', TOPES_VISITANTE.FICHAS_POR_HORA], 'ficha', String(consulta || '').slice(0, 120));
+}
+
+
+/** El estudio a fondo publicado de una entrada (lo leen todos). */
+function webEstudio(token, clave) {
+  return lector_(token, () => leerEstudio_(String(clave || '').slice(0, 80)),
+    ['leer', TOPES_VISITANTE.LECTURAS_POR_HORA], 'estudio', String(clave || '').slice(0, 80));
+}
+
+
+/** Pedir (o rehacer) el estudio a fondo de una entrada. SOLO el propietario: se prepara en segundo plano. */
+function webPedirEstudio(token, clave) {
+  return lector_(token, () => pedirEstudio_(String(clave || '').slice(0, 80)),
+    ['ficha', TOPES_VISITANTE.FICHAS_POR_HORA], 'ficha', 'estudio: ' + String(clave || '').slice(0, 80));
 }
 
 
@@ -1360,10 +1374,13 @@ function panelDiccionario() {
     r.avisos.push('Neon: ' + error.message);
   }
 
+  try { r.cola = estadoCola_(); } catch (error) { r.cola = null; r.avisos.push('Lote: ' + error.message); }
+
   if (r.estadisticas) {
     const s = r.estadisticas;
     if (!s.parrafos) r.avisos.push('La base de datos no tiene párrafos: ejecuta npm run cargar en tu ordenador.');
-    else if (s.vectores < s.parrafos) r.avisos.push('Faltan ' + (s.parrafos - s.vectores) + ' vectores: ejecuta npm run vectores (las fichas salen mejor con ellos).');
+    else if (s.vectores < s.parrafos * AUGUSTINUS.COBERTURA_VECTORES) r.avisos.push('Vectores: ' + Math.floor(s.vectores / s.parrafos * 100) +
+      ' %. Hasta el ' + Math.round(AUGUSTINUS.COBERTURA_VECTORES * 100) + ' %, las fichas eligen los párrafos solo por palabras.');
     if (s.bytes > 850e6) r.avisos.push('La base de datos ocupa ' + Math.round(s.bytes / 1e6) + ' MB: cerca del límite gratuito de Neon (1 GB).');
   }
   if (!r.config.gemini) r.avisos.push('Falta GEMINI_API_KEY: sin ella no se pueden preparar fichas.');
@@ -1372,10 +1389,17 @@ function panelDiccionario() {
 }
 
 
-/** Prepara (o rehace) una ficha desde el panel. */
-function panelGenerarFicha(consulta) {
+/** Prepara una ficha desde el panel, o rehace la de una entrada (clave) conservando sus términos. */
+function panelGenerarFicha(consulta, claveRehacer) {
   soloPropietario_();
-  return generarFicha_(String(consulta || '').slice(0, 120));
+  return generarFicha_(String(consulta || '').slice(0, 120), { clave: String(claveRehacer || '').slice(0, 80) });
+}
+
+
+/** Pide (o rehace) el estudio a fondo de una entrada desde el panel. */
+function panelPedirEstudio(clave) {
+  soloPropietario_();
+  return pedirEstudio_(String(clave || '').slice(0, 80));
 }
 
 

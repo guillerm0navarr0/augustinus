@@ -65,7 +65,24 @@ export function geminiFalso(registro, { concepto = CONCEPTO_SACERDOCIO } = {}) {
     }
     const prompt = cuerpo.contents[0].parts[0].text;
     let respuesta;
-    if (/Entrada buscada:/.test(prompt)) respuesta = concepto;
+    const buscada = (prompt.match(/Entrada buscada: «([^»]*)»/) || [])[1];
+    if (buscada === 'Fallo') return { getResponseCode: () => 500, getContentText: () => '{"error":"interno"}' };
+    if (/ESTUDIO A FONDO/.test(prompt)) respuesta = { aspectos: [
+      { titulo: 'Cristo, único sacerdote', descripcion: 'Cristo sacerdote y víctima', terminos: ['Cristo', 'sacrificio', 'ofreció'] },
+      { titulo: 'El pueblo sacerdotal', descripcion: 'los fieles', terminos: ['fieles', 'miembros', 'ungidos'] },
+      { titulo: 'El ministerio', descripcion: 'obispos', terminos: ['obispo', 'oficio'] },
+      { titulo: '' }] };
+    else if (/Escribes el capítulo/.test(prompt)) {
+      const nums = [...prompt.matchAll(/^\[(\d+)\]/gm)].map(m => Number(m[1]));
+      respuesta = { texto: 'Primer párrafo del capítulo [' + nums[0] + '].\n\nSegundo párrafo [' + nums.slice(0, 2).join(', ') + '] y uno falso [999].', claves: [nums[0], 999] };
+    }
+    else if (/Has escrito un estudio a fondo/.test(prompt)) respuesta = { introduccion: 'Introducción [3].\n\nSegundo párrafo.', conclusion: 'Conclusión.' };
+    else if (/Prepara la lista de entradas/.test(prompt)) respuesta = ['Gracia', 'Sacerdocio', 'Caridad', 'caridad', 'Tiempo'];
+    else if (buscada !== undefined && /sacerd/i.test(buscada)) respuesta = concepto;
+    else if (buscada !== undefined) {
+      const nombre = buscada.charAt(0).toUpperCase() + buscada.slice(1);
+      respuesta = { nombre, descripcion: 'Concepto de prueba: ' + buscada, terminos: [buscada], latin: [], relacionados: [] };
+    }
     else {
       const n = (prompt.match(/^\[\d+\]/gm) || []).length;
       respuesta = {

@@ -5,44 +5,53 @@
      ============================================================ -->
 <style>
   :root {
-    /* Estética «Sobrio con terracota» (v2.2). Por compatibilidad, los nombres se conservan:
-       --verde = acento principal (terracota), --oro = acento secundario (terracota oscuro),
-       --calor = escala de los mapas (terracota), --aviso = avisos (ámbar, conserva su significado). */
-    --papel: #fafaf8; --tarjeta: #ffffff; --tinta: #1c1c1a; --suave: #6b6a66; --linea: #e6e4df;
-    --verde: #b4532a; --verde-claro: #f8ede7; --oro: #96421f; --oro-claro: #f6eee9;
-    --calor: #6e2c12; --texto-calor: #ffffff;
-    --aviso: #8a5d0c; --aviso-claro: #fbf3e3; --borde-aviso: #e8d9b8;
-    --rojo: #a33a2c; --rojo-claro: #f7e4e0; --azul: #2563a8; --azul-claro: #e8f0fa;
-    --segmento: #efede9; --campo: #ffffff; --marca: #fce8a6;
-    --borde-rojo: #ecc8c1; --borde-oro: #e8d2c6; --borde-azul: #c9dbe6; --borde-verde: #e8d2c6;
-    --velo: rgba(28, 26, 24, .40);
+    /* Estética «Pergamino» de Augustinus: crema, ocre y tinta sepia. Los nombres vienen del Lector:
+       --verde = acento principal (ocre), --oro = acento secundario (sepia), --aviso = avisos. */
+    --papel: #f5edd8; --tarjeta: #fffaf0; --tinta: #2b2118; --suave: #76664f; --linea: #e4d6b5;
+    --verde: #8a5a12; --verde-claro: #f3e5c0; --oro: #6f4510; --oro-claro: #f4e8c9;
+    --calor: #5c390c; --texto-calor: #fffaf0;
+    --aviso: #8a4f0c; --aviso-claro: #fbefd9; --borde-aviso: #e6cfa2;
+    --rojo: #9c3324; --rojo-claro: #f7e1d9; --azul: #2f5d8a; --azul-claro: #e6eef5;
+    --segmento: #ebe0c4; --campo: #fffcf3; --marca: #f5d77e;
+    --borde-rojo: #e8c3b8; --borde-oro: #dcc794; --borde-azul: #c6d6e2; --borde-verde: #dcc794;
+    --velo: rgba(43, 33, 24, .42);
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
     --lectura-fuente: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-    --radio: 16px;
-    --sombra: 0 1px 2px rgba(28, 26, 24, .04), 0 6px 20px -8px rgba(28, 26, 24, .10);
-    --sombra-alta: 0 2px 6px rgba(28, 26, 24, .06), 0 18px 40px -12px rgba(28, 26, 24, .22);
+    --radio: 14px;
+    --sombra: 0 1px 2px rgba(60, 40, 10, .06), 0 6px 20px -8px rgba(60, 40, 10, .16);
+    --sombra-alta: 0 2px 6px rgba(60, 40, 10, .08), 0 18px 40px -12px rgba(60, 40, 10, .28);
     --ease: cubic-bezier(.22, 1, .36, 1);
     --foco: 0 0 0 3px color-mix(in srgb, var(--verde) 45%, transparent);
-    --cab-fondo: rgba(255, 255, 255, .86);
-    --barra-fondo: rgba(255, 255, 255, .9);
-    --texto-sobre-color: #ffffff;
+    --cab-fondo: rgba(248, 241, 223, .9);
+    --barra-fondo: rgba(252, 246, 231, .94);
+    --texto-sobre-color: #fffaf0;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --papel: #121110; --tarjeta: #1b1a18; --tinta: #edebe7; --suave: #a6a29b; --linea: #2e2b28;
-      --verde: #e9875b; --verde-claro: #2c1d16; --oro: #e39a74; --oro-claro: #2a1e18;
-      --calor: #e9875b; --texto-calor: #1a0f0a;
-      --aviso: #e0b25e; --aviso-claro: #2b2416; --borde-aviso: #4d4128;
-      --rojo: #ec9183; --rojo-claro: #3a2522; --azul: #7db4ee; --azul-claro: #16222f;
-      --segmento: #24221f; --campo: #1f1d1b; --marca: #4a3f16;
-      --borde-rojo: #573631; --borde-oro: #4a3226; --borde-azul: #2e4352; --borde-verde: #4a3226;
+      /* Pergamino de noche: marrón tostado con oro viejo. */
+      --papel: #17120b; --tarjeta: #211a10; --tinta: #efe4cc; --suave: #b2a17f; --linea: #3a2f1e;
+      --verde: #e2b45a; --verde-claro: #2e2412; --oro: #e9c77d; --oro-claro: #2a2112;
+      --calor: #e2b45a; --texto-calor: #1d1408;
+      --aviso: #e6b866; --aviso-claro: #2d2414; --borde-aviso: #4f4126;
+      --rojo: #ec9481; --rojo-claro: #3a231c; --azul: #8ab6e3; --azul-claro: #172231;
+      --segmento: #2a2216; --campo: #1e1810; --marca: #5c4816;
+      --borde-rojo: #57342b; --borde-oro: #4d3e20; --borde-azul: #2e4352; --borde-verde: #4d3e20;
       --velo: rgba(0, 0, 0, .6);
-      --sombra: 0 1px 2px rgba(0, 0, 0, .4); --sombra-alta: 0 18px 40px -12px rgba(0, 0, 0, .7);
-      --cab-fondo: rgba(27, 26, 24, .94); --barra-fondo: rgba(34, 32, 30, .97);
-      --texto-sobre-color: #1a0f0a;
+      --sombra: 0 1px 2px rgba(0, 0, 0, .45); --sombra-alta: 0 18px 40px -12px rgba(0, 0, 0, .75);
+      --cab-fondo: rgba(30, 24, 15, .94); --barra-fondo: rgba(36, 29, 18, .97);
+      --texto-sobre-color: #1d1408;
     }
+  }
+
+  /* Textura suave de pergamino (solo color: no carga imágenes). */
+  html { background: var(--papel); }
+  html body {
+    background-image:
+      radial-gradient(ellipse at 15% 0%, rgba(255, 248, 225, .55), transparent 55%),
+      radial-gradient(ellipse at 100% 100%, rgba(196, 160, 90, .10), transparent 60%);
+    background-attachment: fixed;
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }

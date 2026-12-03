@@ -120,7 +120,7 @@
 
 <div class="app">
   <header class="cab">
-    <svg class="logo" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="112" fill="#b4532a"/><path d="M256 92c26 40 52 64 52 104a52 52 0 0 1-104 0c0-22 10-38 22-52 4 18 12 28 24 32-6-30-2-56 6-84z" fill="#ffd9a8"/><path d="M96 286c56-20 112-16 160 18v116c-48-34-104-38-160-18z" fill="#fff8f2"/><path d="M416 286c-56-20-112-16-160 18v116c48-34 104-38 160-18z" fill="#fff8f2" opacity=".86"/><path d="M256 304v116" stroke="#b4532a" stroke-width="6" stroke-linecap="round"/></svg>
+    <svg class="logo" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><defs><linearGradient id="aug-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a6618"/><stop offset="1" stop-color="#6f4510"/></linearGradient><linearGradient id="aug-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7d77a"/><stop offset="1" stop-color="#e0a83a"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#aug-f)"/><rect x="22" y="22" width="468" height="468" rx="94" fill="none" stroke="#f3e5c0" stroke-opacity=".28" stroke-width="6"/><path d="M96 338c56-24 110-20 160 12v100c-50-32-104-36-160-12z" fill="#fbf3dd"/><path d="M416 338c-56-24-110-20-160 12v100c50-32 104-36 160-12z" fill="#efdfb5"/><path d="M256 350v100" stroke="#6f4510" stroke-width="5" stroke-linecap="round"/><path d="M256 322c-60-40-94-72-94-112a46 46 0 0 1 94-17 46 46 0 0 1 94 17c0 40-34 72-94 112z" fill="url(#aug-c)"/><path d="M150 300L352 196" stroke="#5c390c" stroke-width="10" stroke-linecap="round"/><path d="M372 186l-38-2 14 30z" fill="#5c390c"/><path d="M150 300l-22-4M150 300l-8 20M164 293l-22-4M164 293l-8 20" stroke="#5c390c" stroke-width="7" stroke-linecap="round"/><path d="M256 70c20 28 38 46 38 74a38 38 0 0 1-76 0c0-16 7-28 16-38 3 13 9 21 18 24-5-22-3-40 4-60z" fill="#fbf3dd"/></svg>
     <button class="icono-btn btn-atras oculto" id="btn-atras" onclick="atras()" aria-label="Volver a lo anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Atrás</button>
     <div class="marca">AUGUSTINUS<small id="cab-estado">Diccionario de san Agustín</small></div>
     <div class="espacio"></div>
@@ -489,11 +489,44 @@ function copiar(texto, aviso, titulo) {
   copiarAlPortapapeles(texto, () => { tostada(aviso || 'Copiado'); ofrecerDescarga(texto, titulo); });
 }
 
-/* Documento de Word hecho en el propio navegador (nada pasa por el servidor). */
+/* Documento de Word hecho en el propio navegador (nada pasa por el servidor), con la estética de la web:
+   página blanca, títulos en Palatino, acentos ocre y los pasajes como en «Dónde lo dice». */
+const WORD = { papel: '#fbf5e6', tarjeta: '#fffaf0', tinta: '#2b2118', suave: '#76664f', linea: '#e4d6b5',
+  acento: '#8a5a12', acento2: '#6f4510', claro: '#f3e5c0', borde: '#dcc794', aviso: '#8a4f0c', avisoClaro: '#fbefd9' };
+
+function estilosWord() {
+  const c = WORD;
+  const serif = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
+  const sans = 'Calibri, "Segoe UI", Arial, sans-serif';
+  return '@page Hoja { size: 21cm 29.7cm; margin: 2.2cm 2.4cm 2.2cm 2.4cm; }' +
+    'div.Hoja { page: Hoja; }' +
+    'body { font-family: ' + serif + '; font-size: 12pt; line-height: 150%; color: ' + c.tinta + '; }' +
+    'p { margin: 0 0 8pt 0; }' +
+    'p.etiqueta { font-family: ' + sans + '; font-size: 8.5pt; letter-spacing: 1.5pt; text-transform: uppercase; font-weight: bold; color: ' + c.acento + '; margin: 0 0 2pt 0; }' +
+    'h1 { font-family: ' + serif + '; font-size: 26pt; line-height: 115%; color: ' + c.tinta + '; margin: 0 0 6pt 0; }' +
+    'h2 { font-family: ' + serif + '; font-size: 15pt; color: ' + c.acento2 + '; margin: 14pt 0 4pt 0; margin-left: 0; }' +
+    'h2.seccion { font-family: ' + sans + '; font-size: 10pt; letter-spacing: 1pt; text-transform: uppercase; color: ' + c.suave + '; ' +
+      'border-bottom: 1pt solid ' + c.linea + '; padding-bottom: 3pt; margin: 22pt 0 6pt 0; }' +
+    'h3 { font-family: ' + serif + '; font-size: 13pt; color: ' + c.tinta + '; margin: 12pt 0 4pt 0; }' +
+    'p.descripcion { font-style: italic; color: ' + c.suave + '; }' +
+    'p.terminos, p.ref, p.nota { font-family: ' + sans + '; font-size: 9pt; color: ' + c.suave + '; }' +
+    'p.nota { text-align: center; margin-top: 20pt; }' +
+
+    'p.resumen { font-size: 13pt; }' +
+    'p.limites { font-family: ' + sans + '; font-size: 9.5pt; color: ' + c.aviso + '; background: ' + c.avisoClaro + '; padding: 4pt 6pt; }' +
+    'span.cita { font-family: ' + sans + '; font-size: 8pt; font-weight: bold; color: ' + c.acento + '; }' +
+
+    'table.pasaje { border-collapse: collapse; width: 100%; margin: 0 0 4pt 0; }' +
+
+    'p.texto { font-size: 11.5pt; margin: 0; }';
+}
+
 function documentoWord(titulo, cuerpoHtml) {
   return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" ' +
-    'xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(titulo) + '</title></head>' +
-    '<body style="font-family:Georgia,serif;font-size:12pt;line-height:1.5">' + cuerpoHtml + '</body></html>';
+    'xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(titulo) + '</title>' +
+    '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->' +
+    '<style>' + estilosWord() + '</style></head>' +
+    '<body><div class="Hoja">' + cuerpoHtml + '</div></body></html>';
 }
 
 function ofrecerDescarga(texto, titulo, html) {
@@ -501,7 +534,8 @@ function ofrecerDescarga(texto, titulo, html) {
   if (barra._url) URL.revokeObjectURL(barra._url);
   const nombre = (titulo || ('Augustinus - ' + String(texto).replace(/\s+/g, ' ').slice(0, 40)))
     .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const cuerpo = html || String(texto).split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('');
+  const cuerpo = html || ('<p class="etiqueta">Augustinus</p>' + String(texto).split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('') +
+    '<p class="nota">Augustinus · diccionario de san Agustín · uso personal</p>');
   barra._url = URL.createObjectURL(new Blob(['﻿', documentoWord(nombre, cuerpo)], { type: 'application/msword' }));
   barra.innerHTML = '<span>' + (html ? 'Ficha lista' : 'Texto copiado') + '</span>' +
     '<a class="btn peq" href="' + barra._url + '" download="' + esc(nombre) + '.doc">Descargar en Word</a>' +
@@ -667,7 +701,7 @@ function cambiarModo(modo) {
 }
 
 function buscar(consulta, modo) {
-  E.busqueda = { consulta: consulta, modo: modo === 'texto' ? 'texto' : 'diccionario', respuesta: null, abiertas: {} };
+  E.busqueda = { consulta: consulta, modo: modo === 'texto' ? 'texto' : 'diccionario', respuesta: null, abiertas: {}, vista: 'ficha' };
   if (E.vista !== 'diccionario') ir('diccionario', { lanzar: true });
   else { guardarPasoActual(); verDiccionario({ lanzar: true }); }
 }
@@ -717,7 +751,8 @@ async function generarFicha(rehacer) {
   E.generando = consulta;
   pintarRespuesta();
   try {
-    const r = await api('webGenerarFicha', rehacer && b.respuesta && b.respuesta.entrada ? b.respuesta.entrada.nombre : consulta);
+    const entrada = rehacer && b.respuesta && b.respuesta.entrada;
+    const r = await api('webGenerarFicha', entrada ? entrada.nombre : consulta, entrada ? entrada.clave : '');
     recordarBusqueda(claveBusqueda(consulta, 'diccionario'), r);
     E.entradas = null;
     if (E.busqueda === b) { b.respuesta = r; b.abiertas = {}; guardarPasoActual(); }
@@ -764,8 +799,11 @@ function htmlFicha(r) {
     (e.descripcion ? '<p class="sub">' + esc(e.descripcion) + '</p>' : '') +
     '<div class="terminos"><b>Se ha buscado:</b> ' + esc(e.terminos.join(' · ')) +
     (e.latin && e.latin.length ? ' · <i>' + esc(e.latin.join(', ')) + '</i>' : '') + '</div>' +
+    pestanasFicha(r) + avisoEstudio(r);
 
-    '<div class="tarjeta sintesis legible">' +
+  if (E.busqueda.vista === 'estudio' && r.estudio && r.estudio.publicado) return h + htmlEstudio(r) + '</article>';
+
+  h += '<div class="tarjeta sintesis legible">' +
     (s.resumen ? '<p class="resumen">' + conCitas(s.resumen) + '</p>' : '') +
     (s.apartados || []).map(a => (a.titulo ? '<h2>' + esc(a.titulo) + '</h2>' : '') +
       parrafosDe(a.texto).map(p => '<p>' + conCitas(p) + '</p>').join('')).join('') +
@@ -776,6 +814,7 @@ function htmlFicha(r) {
     '<button class="btn sec peq" onclick="copiarFicha()">Copiar la síntesis</button>' +
     (URL_PUBLICA ? '<button class="btn sec peq" onclick="copiarEnlace()">Copiar enlace</button>' : '') +
     (r.puedeGenerar ? '<button class="btn sec peq" onclick="generarFicha(true)"' + (E.generando ? ' disabled' : '') + '>Rehacer con Gemini</button>' : '') +
+    botonEstudio(r) +
     '</div>';
 
   if (e.relacionados && e.relacionados.length) {
@@ -789,6 +828,118 @@ function htmlFicha(r) {
     (r.creada ? ' (' + esc(new Date(r.creada).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })) + ')' : '') +
     '. Comprueba siempre las citas en el texto.</p></article>';
   return h;
+}
+
+/* ---------- ESTUDIO A FONDO ---------- */
+
+const ESTUDIOS = {}; // clave → estudio ya cargado en esta visita
+
+function pestanasFicha(r) {
+  if (!r.estudio || !r.estudio.publicado) return '';
+  const v = E.busqueda.vista === 'estudio';
+  return '<div class="segmentos" role="group" aria-label="Ficha o estudio">' +
+    '<button type="button" aria-pressed="' + !v + '" onclick="verVistaFicha(\'ficha\')">Ficha</button>' +
+    '<button type="button" aria-pressed="' + v + '" onclick="verVistaFicha(\'estudio\')">Estudio a fondo</button></div>';
+}
+
+function estudioEnMarcha(r) { return r.estudio && (r.estudio.estado === 'pendiente' || r.estudio.estado === 'trabajando'); }
+
+function avisoEstudio(r) {
+  if (!r.puedeGenerar || !estudioEnMarcha(r)) return '';
+  const paso = r.estudio.pasos ? ' (capítulo ' + Math.min(r.estudio.paso + 1, r.estudio.pasos) + ' de ' + r.estudio.pasos + ')' : '';
+  return '<div class="generando" role="status"><div class="girador"></div><div><b>Preparando el estudio a fondo' + esc(paso) + '…</b>' +
+    'Se hace en segundo plano: tarda unos 10–20 minutos. ' + (r.estudio.publicado ? 'Mientras, se ve el anterior. ' : '') +
+    '<a href="#" target="_self" onclick="event.preventDefault(); actualizarEntrada()">Actualizar</a></div></div>';
+}
+
+function botonEstudio(r) {
+  if (!r.puedeGenerar || estudioEnMarcha(r)) return '';
+  return '<button class="btn sec peq" onclick="pedirEstudio()">' + (r.estudio && r.estudio.publicado ? 'Rehacer el estudio' : 'Estudio a fondo') + '</button>';
+}
+
+async function verVistaFicha(vista) {
+  const r = E.busqueda.respuesta;
+  E.busqueda.vista = vista;
+  if (vista === 'estudio' && !ESTUDIOS[r.entrada.clave]) {
+    pintarRespuesta();
+    try { ESTUDIOS[r.entrada.clave] = await api('webEstudio', r.entrada.clave); }
+    catch (e) { E.busqueda.vista = 'ficha'; fallo(e); }
+  }
+  if (E.busqueda.respuesta === r) { pintarRespuesta(); guardarPasoActual(); }
+}
+
+/* Solo con tu código: se pide y se prepara solo en segundo plano. */
+async function pedirEstudio() {
+  const r = E.busqueda.respuesta;
+  try {
+    await api('webPedirEstudio', r.entrada.clave);
+    r.estudio = Object.assign({}, r.estudio || {}, { estado: 'pendiente', paso: 0, pasos: 0 });
+    recordarBusqueda(claveBusqueda(E.busqueda.consulta, 'diccionario'), r);
+    pintarRespuesta();
+    tostada('Estudio en marcha: estará en unos 10–20 minutos');
+  } catch (e) { fallo(e); }
+}
+
+/* Vuelve a pedir la entrada (sin la memoria de la visita) para ver si el estudio ya está. */
+async function actualizarEntrada() {
+  const b = E.busqueda;
+  BUSQUEDAS_HECHAS.delete(claveBusqueda(b.consulta, b.modo));
+  if (b.respuesta && b.respuesta.entrada) delete ESTUDIOS[b.respuesta.entrada.clave];
+  const vista = b.vista;
+  try {
+    const r = await api('webDiccionario', b.consulta, b.modo);
+    recordarBusqueda(claveBusqueda(b.consulta, b.modo), r);
+    if (E.busqueda !== b) return;
+    b.respuesta = r;
+    if (vista === 'estudio') await verVistaFicha('estudio'); else pintarRespuesta();
+    if (r.estudio && r.estudio.estado === 'hecho' && r.estudio.publicado) tostada('El estudio a fondo está listo');
+  } catch (e) { fallo(e); }
+}
+
+function htmlEstudio(r) {
+  const es = ESTUDIOS[r.entrada.clave];
+  if (!es) return cargando('Abriendo el estudio…');
+  if (!es.estudio) return '<div class="vacio">Aún no hay estudio a fondo de esta entrada.</div>';
+  const d = es.estudio;
+  const claves = new Set([].concat(...d.capitulos.map(c => c.claves || [])));
+  const patron = patronTerminos(r.entrada.terminos);
+
+  return '<p class="nota">' + d.capitulos.length + ' capítulos · ' + es.pasajes.length + ' párrafos citados' +
+    (es.hecho ? ' · ' + esc(new Date(es.hecho).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })) : '') + '</p>' +
+    '<div class="tarjeta" style="padding:14px 18px"><div class="titulo-mini" style="margin-top:0">Índice</div>' +
+    d.capitulos.map((c, i) => '<div class="indice-sec" onclick="irACapitulo(' + i + ')">' + (i + 1) + '. ' + esc(c.titulo) + '</div>').join('') + '</div>' +
+    '<div class="tarjeta sintesis legible">' +
+    (d.introduccion ? '<h2>Introducción</h2>' + parrafosDe(d.introduccion).map(p => '<p>' + esc(p) + '</p>').join('') : '') +
+    d.capitulos.map((c, i) => '<h2 id="cap-' + i + '">' + (i + 1) + '. ' + esc(c.titulo) + '</h2>' +
+      parrafosDe(c.texto).map(p => '<p>' + conCitas(p) + '</p>').join('')).join('') +
+    (d.conclusion ? '<h2>Conclusión</h2>' + parrafosDe(d.conclusion).map(p => '<p>' + esc(p) + '</p>').join('') : '') + '</div>' +
+    '<div class="botones" style="justify-content:center">' +
+    '<button class="btn sec peq" onclick="descargarEstudio()">Descargar en Word</button>' + botonEstudio(r) + '</div>' +
+    htmlPasajes(es.pasajes, patron, 'Textos citados', claves) +
+    '<p class="nota" style="text-align:center;margin-top:18px">Estudio preparado con inteligencia artificial a partir de estos párrafos' +
+    (d.vectores ? '' : ' (elegidos por palabras)') + '. Comprueba siempre las citas en el texto.</p>';
+}
+
+function irACapitulo(i) {
+  const h = $('cap-' + i);
+  if (h) window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - 70);
+}
+
+/* Word del estudio: índice, introducción, capítulos, conclusión y los textos citados. */
+function descargarEstudio() {
+  const r = E.busqueda.respuesta;
+  const es = r && r.entrada && ESTUDIOS[r.entrada.clave];
+  if (!es || !es.estudio) return;
+  const d = es.estudio;
+  let html = '<p class="etiqueta">Estudio a fondo</p><h1>' + esc(r.entrada.nombre) + '</h1>' +
+    (r.entrada.descripcion ? '<p class="descripcion">' + esc(r.entrada.descripcion) + '</p>' : '') +
+    '<h2 class="seccion">Índice</h2>' + d.capitulos.map((c, i) => '<p style="margin:0 0 3pt 0">' + (i + 1) + '. ' + esc(c.titulo) + '</p>').join('') +
+    (d.introduccion ? '<h2>Introducción</h2>' + parrafosDe(d.introduccion).map(p => '<p>' + esc(p) + '</p>').join('') : '') +
+    d.capitulos.map((c, i) => '<h2>' + (i + 1) + '. ' + esc(c.titulo) + '</h2>' + parrafosDe(c.texto).map(p => '<p>' + citasWord(p) + '</p>').join('')).join('') +
+    (d.conclusion ? '<h2>Conclusión</h2>' + parrafosDe(d.conclusion).map(p => '<p>' + esc(p) + '</p>').join('') : '') +
+    '<h2 class="seccion">Textos citados · ' + es.pasajes.length + '</h2>' + pasajesWord(es.pasajes) +
+    '<p class="nota">Augustinus · estudio preparado con IA a partir de la traducción española de las obras de san Agustín (BAC) · uso personal</p>';
+  ofrecerDescarga(r.entrada.nombre, 'Augustinus - ' + r.entrada.nombre + ' (estudio)', html);
 }
 
 function htmlResultados(r) {
@@ -852,7 +1003,9 @@ function terminosActuales() {
 /* Abre el párrafo n de la respuesta actual, con su contexto. */
 function abrirPasaje(n) {
   const r = E.busqueda.respuesta;
-  const p = r && r.pasajes.find(x => x.n === Number(n));
+  const es = r && r.entrada && E.busqueda.vista === 'estudio' ? ESTUDIOS[r.entrada.clave] : null;
+  const lista = es ? es.pasajes : (r ? r.pasajes : []);
+  const p = lista.find(x => x.n === Number(n));
   if (!p) { tostada('Ese pasaje no está en la lista', true); return; }
   abrirLector({ obra: p.obra, orden: p.orden, patron: patronTerminos(terminosActuales()) });
 }
@@ -873,22 +1026,53 @@ function copiarFicha() {
   if (r && r.tipo === 'ficha') copiar(textoFicha(r), 'Síntesis copiada con sus referencias', 'Augustinus - ' + r.entrada.nombre);
 }
 
-/* Word: síntesis y, debajo, el texto completo de los pasajes citados. */
+/* Word: la ficha como en la web (síntesis en su recuadro y, debajo, los pasajes citados por obra). */
+/* [3, 12] → número volado en ocre (Word). */
+function citasWord(t) {
+  return esc(t).replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g) =>
+    '<sup><span class="cita" style="color:' + WORD.acento + ';font-weight:bold">' + g.replace(/\s*,\s*/g, ', ') + '</span></sup>');
+}
+
+function numerosCitados(textos) {
+  const citados = new Set();
+  textos.forEach(t => String(t || '').replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g) => { g.split(/\s*,\s*/).forEach(n => citados.add(Number(n))); return m; }));
+  return citados;
+}
+
+/* Los pasajes agrupados por obra, con su número, como en «Dónde lo dice». */
+function pasajesWord(lista) {
+  const obras = [];
+  lista.forEach(p => { let g = obras.find(x => x.obra === p.obra); if (!g) obras.push(g = { obra: p.obra, titulo: p.titulo, lista: [] }); g.lista.push(p); });
+  return obras.map(g => '<h3>' + esc(g.titulo) + '</h3>' + g.lista.map(p =>
+    '<table class="pasaje" width="100%" style="border-collapse:collapse"><tr>' +
+    '<td class="num" width="34" style="vertical-align:top;padding:6pt 8pt 0 0;border-top:.75pt solid ' + WORD.linea + '">' +
+    '<p style="margin:0;text-align:center;background:' + WORD.claro + ';color:' + WORD.acento + ';font-family:Calibri,Arial,sans-serif;font-size:9pt;font-weight:bold">' + p.n + '</p></td>' +
+    '<td style="vertical-align:top;padding:4pt 0;border-top:.75pt solid ' + WORD.linea + '">' +
+    '<p class="ref">' + esc([p.seccion, p.numero ? 'n. ' + p.numero : ''].filter(Boolean).join(' · ') || 'párrafo ' + p.orden) + '</p>' +
+    '<p class="texto">' + esc(p.texto) + '</p></td></tr></table>').join('')).join('');
+}
+
+/* Word: la ficha como en la web (síntesis en su recuadro y, debajo, los pasajes citados por obra). */
 function descargarFicha() {
   const r = E.busqueda.respuesta;
   if (!r || r.tipo !== 'ficha') return;
-  const s = r.sintesis || {};
-  const citados = new Set();
-  const conNum = t => esc(t).replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g) => { g.split(/\s*,\s*/).forEach(n => citados.add(Number(n))); return '<sup>[' + g + ']</sup>'; });
-  let html = '<h1>' + esc(r.entrada.nombre) + '</h1>' + (r.entrada.descripcion ? '<p><i>' + esc(r.entrada.descripcion) + '</i></p>' : '') +
-    (s.resumen ? '<p><b>' + conNum(s.resumen) + '</b></p>' : '') +
-    (s.apartados || []).map(a => (a.titulo ? '<h2>' + esc(a.titulo) + '</h2>' : '') + parrafosDe(a.texto).map(p => '<p>' + conNum(p) + '</p>').join('')).join('');
+  const s = r.sintesis || {}, e = r.entrada;
+  const citados = numerosCitados([s.resumen].concat((s.apartados || []).map(a => a.texto)));
+
+  let html = '<p class="etiqueta">Entrada del diccionario</p><h1>' + esc(e.nombre) + '</h1>' +
+    (e.descripcion ? '<p class="descripcion">' + esc(e.descripcion) + '</p>' : '') +
+    '<p class="terminos"><b>Se ha buscado:</b> ' + esc(e.terminos.join(' · ')) + (e.latin && e.latin.length ? ' · <i>' + esc(e.latin.join(', ')) + '</i>' : '') + '</p>' +
+    // Recuadro de la síntesis: tabla de una celda (Word y LibreOffice respetan su borde y su fondo).
+    '<table class="caja" width="100%" cellpadding="14" style="border-collapse:collapse;margin:10pt 0 12pt 0"><tr>' +
+    '<td style="border:1pt solid ' + WORD.borde + ';background:' + WORD.tarjeta + ';padding:12pt 14pt">' + (s.resumen ? '<p class="resumen">' + citasWord(s.resumen) + '</p>' : '') +
+    (s.apartados || []).map(a => (a.titulo ? '<h2>' + esc(a.titulo) + '</h2>' : '') + parrafosDe(a.texto).map(p => '<p>' + citasWord(p) + '</p>').join('')).join('') +
+    (s.limites ? '<p class="limites">' + esc(s.limites) + '</p>' : '') + '</td></tr></table>';
+
   const lista = r.pasajes.filter(p => citados.has(p.n));
-  if (lista.length) {
-    html += '<h2>Pasajes citados</h2>' + lista.map(p => '<p><b>[' + p.n + '] ' + esc(referencia(p)) + '</b><br>' + esc(p.texto) + '</p>').join('');
-  }
-  html += '<p style="font-size:9pt;color:#777">Augustinus · síntesis preparada con IA a partir de la traducción española de las obras de san Agustín (BAC). Uso personal.</p>';
-  ofrecerDescarga(textoFicha(r), 'Augustinus - ' + r.entrada.nombre, html);
+  if (lista.length) html += '<h2 class="seccion">Dónde lo dice · ' + lista.length + ' pasajes citados</h2>' + pasajesWord(lista);
+  html += '<p class="nota">Augustinus · síntesis preparada con IA a partir de la traducción española de las obras de san Agustín (BAC)' +
+    (r.creada ? ' · ' + esc(new Date(r.creada).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })) : '') + ' · uso personal</p>';
+  ofrecerDescarga(textoFicha(r), 'Augustinus - ' + e.nombre, html);
 }
 
 function copiarEnlace() {

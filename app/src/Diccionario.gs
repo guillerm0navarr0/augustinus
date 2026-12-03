@@ -35,6 +35,10 @@ const SQL_ = {
                     order by array_position(f.pasajes, p.id))
                     from parrafos p join obras o on o.id = p.obra_id where p.id = any(f.pasajes)), '[]'::jsonb))
                 from fichas f where f.clave = (select clave from c)),
+      'estudio', (select jsonb_build_object('estado', e.estado, 'publicado', e.publicado is not null, 'hecho', e.hecho,
+                    'paso', coalesce(jsonb_array_length(e.borrador->'capitulos'), 0),
+                    'pasos', coalesce(jsonb_array_length(e.borrador->'plan'), 0))
+                  from estudios e where e.clave = (select clave from c)),
       'contado', (select count(*) from u)) as j`,
 
   // Búsqueda por palabras (lectores y modo «texto exacto»), con variedad de obras.
@@ -80,9 +84,9 @@ const SQL_ = {
     returning jsonb_build_object('clave', clave) as j`,
 
   GUARDAR_FICHA: `
-    insert into fichas (clave, sintesis, pasajes, modelo) values ($1, $2::jsonb, $3::bigint[], $4)
+    insert into fichas (clave, sintesis, pasajes, modelo, vectores) values ($1, $2::jsonb, $3::bigint[], $4, $5::boolean)
     on conflict (clave) do update set sintesis = excluded.sintesis, pasajes = excluded.pasajes,
-      modelo = excluded.modelo, creada = now()
+      modelo = excluded.modelo, vectores = excluded.vectores, creada = now()
     returning jsonb_build_object('clave', clave) as j`,
 
   QUITAR_PENDIENTES: `delete from pendientes where clave = any($1::text[]) returning jsonb_build_object('clave', clave) as j`,
@@ -135,6 +139,13 @@ const SQL_ = {
       'lectores', to_jsonb(lectores), 'ultima', ultima) order by veces desc, ultima desc), '[]'::jsonb) as j
     from (select * from pendientes order by veces desc, ultima desc limit 200) x`,
 
+  CONCEPTO: `select jsonb_build_object('clave', clave, 'nombre', nombre, 'descripcion', descripcion, 'terminos', to_jsonb(terminos),
+    'latin', to_jsonb(latin), 'relacionados', to_jsonb(relacionados), 'alias', to_jsonb(alias)) as j from conceptos where clave = $1`,
+
+  // Qué parte de los párrafos tiene ya vector (usa el índice de los que no lo tienen: es rápido).
+  COBERTURA: `select jsonb_build_object('parrafos', (select count(*) from parrafos),
+    'sin', (select count(*) from parrafos where embedding is null)) as j`,
+
   BORRAR_FICHA: `delete from conceptos where clave = $1 returning jsonb_build_object('clave', clave) as j`,
 
   VERSION: `select jsonb_build_object('version', (select max(version) from version_esquema), 'ahora', now()) as j`
@@ -183,25 +194,60 @@ function listaTextos_(valor, maximo, largo) {
 }
 
 
-/** ¿Puede esta petición gastar tu Gemini? Solo tu código de propietario o tu cuenta de Google. */
+/** true solo mientras se ejecuta procesarCola (activador que instalas tú). */
+let GEMINI_LOTE_ = false;
+
+/** ¿Puede esta petición gastar tu Gemini? Solo tu código de propietario, tu cuenta de Google o tu lote de fichas. */
 function puedeUsarGemini_() {
+  if (GEMINI_LOTE_) return true;
   if (INVITADO_ACTUAL_) return INVITADO_ACTUAL_.rol === 'propietario';
   try { soloPropietario_(); return true; } catch (e) { return false; }
 }
 
 
-/** Tope de fichas nuevas al día (protege tu cuota de Gemini aunque alguien consiguiera tu código). */
-function contarFichaHoy_() {
+/**
+ * Tope de fichas al día (protege tu cuota de Gemini aunque alguien consiguiera tu código).
+ * Las del lote llevan su propio tope (AUGUSTINUS_LOTE_DIA), aparte de las que pides tú a mano.
+ */
+function contarFichaHoy_(cuenta) {
+  const lote = cuenta === 'lote';
+  const estudio = cuenta === 'estudio';
   const props = PropertiesService.getScriptProperties();
+  const clave = estudio ? 'AUGUSTINUS_ESTUDIOS_HOY' : lote ? 'AUGUSTINUS_LOTE_HOY' : 'AUGUSTINUS_FICHAS_HOY';
+  const tope = estudio ? AUGUSTINUS.ESTUDIOS_DIA : lote ? AUGUSTINUS.LOTE_DIA : AUGUSTINUS.FICHAS_DIA;
   const hoy = Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd');
   let d = {};
-  try { d = JSON.parse(props.getProperty('AUGUSTINUS_FICHAS_HOY') || '{}'); } catch (e) { d = {}; }
+  try { d = JSON.parse(props.getProperty(clave) || '{}'); } catch (e) { d = {}; }
   if (d.dia !== hoy) d = { dia: hoy, n: 0 };
-  if (d.n >= AUGUSTINUS.FICHAS_DIA) {
-    throw new Error('Has llegado al máximo de ' + AUGUSTINUS.FICHAS_DIA + ' fichas nuevas por hoy (propiedad AUGUSTINUS_FICHAS_DIA).');
+  if (d.n >= tope) {
+    const error = new Error(estudio
+      ? 'Hoy ya se han preparado ' + tope + ' estudios a fondo (AUGUSTINUS_ESTUDIOS_DIA). Sigue mañana.'
+      : lote ? 'El lote ha hecho hoy sus ' + tope + ' fichas (AUGUSTINUS_LOTE_DIA). Sigue mañana.'
+      : 'Has llegado al máximo de ' + tope + ' fichas nuevas por hoy (propiedad AUGUSTINUS_FICHAS_DIA).');
+    error.tope = true;
+    throw error;
   }
   d.n++;
-  props.setProperty('AUGUSTINUS_FICHAS_HOY', JSON.stringify(d));
+  props.setProperty(clave, JSON.stringify(d));
+}
+
+
+/**
+ * ¿Se usa ya la búsqueda por significado? Solo cuando casi todos los párrafos tienen vector
+ * (por defecto, el 95 %): con pocos, solo saldrían párrafos de las obras ya vectorizadas.
+ */
+function usarVectores_() {
+  const guardada = leerDeCache_('aug_cobertura_v1');
+  let c = guardada;
+  if (!c) {
+    try {
+      const r = sqlUno_(SQL_.COBERTURA, []) || {};
+      const parrafos = Number(r.parrafos || 0);
+      c = { parrafos: parrafos, con: parrafos - Number(r.sin || 0) };
+      guardarEnCache_('aug_cobertura_v1', c, 1800);
+    } catch (e) { return false; }
+  }
+  return c.parrafos > 0 && c.con / c.parrafos >= AUGUSTINUS.COBERTURA_VECTORES;
 }
 
 
@@ -228,12 +274,13 @@ function consultarDiccionario_(consulta, modo, lector) {
   consulta = String(consulta || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   const clave = claveDe_(consulta);
   if (!clave) return { tipo: 'vacia' };
+  asegurarCola_();
 
   const propietario = puedeUsarGemini_();
 
   if (modo !== 'texto') {
     const r = sqlUno_(SQL_.ENTRADA, [clave, 'si', 1600]) || {};
-    if (r.ficha) return respuestaFicha_(consulta, r.concepto, r.ficha, propietario);
+    if (r.ficha) return respuestaFicha_(consulta, r.concepto, r.ficha, propietario, r.estudio);
 
     // Sin ficha: párrafos por palabras (los términos del concepto si ya existe) y, si eres lector, pendiente.
     const terminos = r.concepto && r.concepto.terminos && r.concepto.terminos.length ? r.concepto.terminos : null;
@@ -264,7 +311,7 @@ function consultarDiccionario_(consulta, modo, lector) {
 }
 
 
-function respuestaFicha_(consulta, concepto, ficha, propietario) {
+function respuestaFicha_(consulta, concepto, ficha, propietario, estudio) {
   const relacionados = listaTextos_(concepto.relacionados, 8);
   let conFicha = [];
   if (relacionados.length) {
@@ -288,7 +335,11 @@ function respuestaFicha_(consulta, concepto, ficha, propietario) {
     pasajes: pasajesWeb_(ficha.pasajes),
     creada: ficha.creada ? new Date(ficha.creada).getTime() : 0,
     modelo: ficha.modelo || '',
-    puedeGenerar: propietario
+    puedeGenerar: propietario,
+    estudio: estudio ? {
+      estado: estudio.estado, publicado: !!estudio.publicado, paso: Number(estudio.paso || 0), pasos: Number(estudio.pasos || 0),
+      hecho: estudio.hecho ? new Date(estudio.hecho).getTime() : 0
+    } : null
   };
 }
 
@@ -361,34 +412,55 @@ function limpiarSintesis_(s, n) {
 }
 
 
-/** Ficha nueva (o rehecha) para una consulta. Solo propietario. */
-function generarFicha_(consulta) {
+/**
+ * Ficha nueva (o rehecha) para una consulta. Solo propietario (o su lote).
+ * opciones.clave: rehacer ESA entrada conservando su concepto y sus términos (no se vuelve a ampliar).
+ * opciones.cuenta: 'lote' para el tope diario del lote; si no, el de las fichas a mano.
+ */
+function generarFicha_(consulta, opciones) {
+  opciones = opciones || {};
   if (!puedeUsarGemini_()) throw new Error('Solo el propietario puede preparar fichas.');
 
   consulta = String(consulta || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   const claveBuscada = claveDe_(consulta);
-  if (!claveBuscada) throw new Error('Escribe qué concepto buscas.');
+  if (!claveBuscada && !opciones.clave) throw new Error('Escribe qué concepto buscas.');
 
-  contarFichaHoy_();
+  asegurarCola_();
+  contarFichaHoy_(opciones.cuenta);
 
-  // 1. El concepto y sus términos.
-  const c = llamarGemini_(promptConcepto_(consulta), { json: true, maxTokens: 1500, temperatura: 0.2 }) || {};
-  const nombre = String(c.nombre || consulta).replace(/\s+/g, ' ').trim().slice(0, 80);
-  const clave = claveDe_(nombre) || claveBuscada;
-  const terminos = listaTextos_([consulta].concat(c.terminos || []), 24);
-  const raiz = clave.split(' ')[0].slice(0, 6);
-  const alias = [claveBuscada, clave].concat(terminos.map(claveDe_).filter(t => raiz.length >= 4 && t.indexOf(raiz) === 0 && t.indexOf(' ') === -1))
-    .filter((x, i, l) => x && l.indexOf(x) === i).slice(0, 20);
-  const entrada = {
-    clave: clave, nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1),
-    descripcion: String(c.descripcion || '').trim().slice(0, 400),
-    terminos: terminos, latin: listaTextos_(c.latin, 10), relacionados: listaTextos_(c.relacionados, 8)
-  };
+  // 1. El concepto y sus términos: los que ya tiene (si se rehace) o los que propone Gemini.
+  let entrada, alias = null;
+  const previo = opciones.clave ? sqlUno_(SQL_.CONCEPTO, [String(opciones.clave).slice(0, 80)]) : null;
+  if (previo) {
+    entrada = { clave: previo.clave, nombre: previo.nombre, descripcion: previo.descripcion || '',
+      terminos: previo.terminos || [], latin: previo.latin || [], relacionados: previo.relacionados || [] };
+    if (!consulta) consulta = previo.nombre;
+  } else {
+    const c = llamarGemini_(promptConcepto_(consulta), { json: true, maxTokens: 1500, temperatura: 0.2 }) || {};
+    const nombre = String(c.nombre || consulta).replace(/\s+/g, ' ').trim().slice(0, 80);
+    const clave = claveDe_(nombre) || claveBuscada;
+    const terminos = listaTextos_([consulta].concat(c.terminos || []), 24);
+    const raiz = clave.split(' ')[0].slice(0, 6);
+    alias = [claveBuscada, clave].concat(terminos.map(claveDe_).filter(t => raiz.length >= 4 && t.indexOf(raiz) === 0 && t.indexOf(' ') === -1))
+      .filter((x, i, l) => x && l.indexOf(x) === i).slice(0, 20);
+    entrada = {
+      clave: clave, nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1),
+      descripcion: String(c.descripcion || '').trim().slice(0, 400),
+      terminos: terminos, latin: listaTextos_(c.latin, 10), relacionados: listaTextos_(c.relacionados, 8)
+    };
+  }
 
-  // 2. Párrafos: por palabras (todos los términos) y por significado (vector de la descripción).
-  const vector = embeddingConsulta_(entrada.nombre + ': ' + entrada.descripcion);
-  const filas = sqlUno_(SQL_.MIXTA, [consultaTexto_(terminos), '[' + vector.join(',') + ']',
-    AUGUSTINUS.CANDIDATOS, AUGUSTINUS.MAX_POR_OBRA, AUGUSTINUS.PASAJES_FICHA, 2000]) || [];
+  // 2. Párrafos: por palabras (todos los términos) y, si ya hay vectores de casi todo, también por significado.
+  const conVectores = usarVectores_();
+  let filas;
+  if (conVectores) {
+    const vector = embeddingConsulta_(entrada.nombre + ': ' + entrada.descripcion);
+    filas = sqlUno_(SQL_.MIXTA, [consultaTexto_(entrada.terminos), '[' + vector.join(',') + ']',
+      AUGUSTINUS.CANDIDATOS, AUGUSTINUS.MAX_POR_OBRA, AUGUSTINUS.PASAJES_FICHA, 2000]) || [];
+  } else {
+    filas = ((sqlUno_(SQL_.TEXTO, [consultaTexto_(entrada.terminos), 400, AUGUSTINUS.MAX_POR_OBRA,
+      AUGUSTINUS.PASAJES_FICHA, 2000]) || {}).filas) || [];
+  }
   if (!filas.length) throw new Error('No he encontrado párrafos sobre «' + consulta + '». Prueba con otra palabra.');
 
   // 3. La síntesis, citando los párrafos [n].
@@ -404,20 +476,22 @@ function generarFicha_(consulta) {
   }
   const sintesis = limpiarSintesis_(bruta, paraGemini.length);
 
-  // 4. Guardar: concepto, ficha y fuera de pendientes.
-  sql_(SQL_.GUARDAR_CONCEPTO, [entrada.clave, entrada.nombre, entrada.descripcion, JSON.stringify(entrada.terminos),
-    JSON.stringify(alias), JSON.stringify(entrada.latin), JSON.stringify(entrada.relacionados)]);
-  sqlVarias_([
-    [SQL_.GUARDAR_FICHA, [entrada.clave, JSON.stringify(sintesis), '{' + filas.map(f => Number(f.id)).join(',') + '}', modelo]],
-    [SQL_.QUITAR_PENDIENTES, ['{' + alias.map(a => '"' + a + '"').join(',') + '}']]
-  ]);
+  // 4. Guardar: concepto (si es nuevo), ficha y fuera de pendientes.
+  const guardar = [[SQL_.GUARDAR_FICHA, [entrada.clave, JSON.stringify(sintesis), '{' + filas.map(f => Number(f.id)).join(',') + '}', modelo, conVectores]]];
+  if (alias) {
+    sql_(SQL_.GUARDAR_CONCEPTO, [entrada.clave, entrada.nombre, entrada.descripcion, JSON.stringify(entrada.terminos),
+      JSON.stringify(alias), JSON.stringify(entrada.latin), JSON.stringify(entrada.relacionados)]);
+    guardar.push([SQL_.QUITAR_PENDIENTES, ['{' + alias.map(a => '"' + a + '"').join(',') + '}']]);
+  }
+  sqlVarias_(guardar);
   olvidarCache_([CLAVE_ENTRADAS_]);
 
-  console.log('Ficha «' + entrada.nombre + '»: ' + filas.length + ' párrafos · Gemini ' + USO_GEMINI_.texto + ' texto, ' + USO_GEMINI_.embeddings + ' vector');
+  console.log('Ficha «' + entrada.nombre + '»: ' + filas.length + ' párrafos' + (conVectores ? ' (palabras + significado)' : ' (solo palabras)') +
+    ' · Gemini ' + USO_GEMINI_.texto + ' texto, ' + USO_GEMINI_.embeddings + ' vector');
 
   const r = sqlUno_(SQL_.ENTRADA, [entrada.clave, 'no', 1600]) || {};
   if (!r.ficha) throw new Error('La ficha no se guardó bien. Inténtalo otra vez.');
-  return respuestaFicha_(consulta, r.concepto, r.ficha, true);
+  return respuestaFicha_(consulta, r.concepto, r.ficha, true, r.estudio);
 }
 
 
