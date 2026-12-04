@@ -31,9 +31,10 @@ function resultados(consulta, { propietario = false, modo = 'diccionario' } = {}
     pasajes: PASAJES.map(p => ({ ...p, texto: p.texto + ' ' + consulta })), pendiente: !propietario && modo === 'diccionario', puedeGenerar: propietario };
 }
 
-async function abrirWeb({ codigo = 'ana123', propietario = false, ubicacion = {} } = {}) {
+async function abrirWeb({ codigo = 'ana123', propietario = false, ubicacion = {}, estudio = null } = {}) {
   const html = readFileSync(join(SRC, 'Index.html'), 'utf8')
     .replace("<?!= incluir_('Comun') ?>", readFileSync(join(SRC, 'Comun.html'), 'utf8'))
+    .replace("<?!= incluir_('Docx') ?>", readFileSync(join(SRC, 'Docx.html'), 'utf8'))
     .replace('<?!= urlPublica ?>', JSON.stringify('https://script.google.com/macros/s/X/exec'));
   const llamadas = [];
 
@@ -43,7 +44,8 @@ async function abrirWeb({ codigo = 'ana123', propietario = false, ubicacion = {}
       if (codigo) w.localStorage.setItem('augustinus_codigo', JSON.stringify(codigo));
       w.scrollTo = () => {};
       w.HTMLElement.prototype.scrollIntoView = function () {};
-      w.URL.createObjectURL = () => 'blob:x';
+      w.URL.createObjectURL = b => { w.__blob = b; return 'blob:x'; };
+      if (!w.TextEncoder) w.TextEncoder = TextEncoder; // jsdom no lo trae; los navegadores sí
       w.URL.revokeObjectURL = () => {};
       w.navigator.clipboard = { writeText: async t => { w.__copiado = t; } };
       w.history.back = () => {};
@@ -70,6 +72,7 @@ async function abrirWeb({ codigo = 'ana123', propietario = false, ubicacion = {}
                   { id: 2, slug: 'confessioni', titulo: 'Las Confesiones', categoria: 'Autobiográficas', tomo: '2', parrafos: 500 }]);
                 else if (prop === 'webIndiceObra') ok(Array.from({ length: 20 }, (_, i) => ({ s: 'Libro ' + (i + 1), o: i * 10 + 1 })));
                 else if (prop === 'webMisSugerencias') ok([]);
+                else if (prop === 'webEstudio' && estudio) ok(estudio);
                 else if (prop === 'webEstudio') ok({ estado: 'hecho', hecho: Date.now(), nombre: 'Sacerdocio', descripcion: 'd', terminos: ['sacerdocio'],
                   estudio: { introduccion: 'Introducción del estudio.', conclusion: 'Conclusión.', vectores: false, modelo: 'm', capitulos: [
                     { titulo: 'Cristo, único sacerdote', texto: 'Primer párrafo [7].\n\nSegundo [7, 9].', claves: [7] },
@@ -265,4 +268,109 @@ test('estudio a fondo: el propietario lo pide y ve el aviso de que se está prep
   assert.ok(llamadas.some(l => l[0] === 'webPedirEstudio' && l[2] === 'sacerdocio'));
   assert.match(d.getElementById('resultado').textContent, /Preparando el estudio a fondo/);
   assert.match(d.getElementById('resultado').textContent, /Mientras, se ve el anterior/);
+});
+
+
+// ---------- Word (.docx de verdad) ----------
+
+/** Lee un ZIP sin comprimir (lo que escribe DOCX) → { nombre: texto }. */
+function leerZip(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let fin = bytes.length - 22;
+  assert.equal(v.getUint32(fin, true), 0x06054b50, 'fin del ZIP');
+  const n = v.getUint16(fin + 10, true);
+  let p = v.getUint32(fin + 16, true);
+  const archivos = {};
+  for (let i = 0; i < n; i++) {
+    assert.equal(v.getUint32(p, true), 0x02014b50);
+    const tam = v.getUint32(p + 20, true), largoNombre = v.getUint16(p + 28, true), local = v.getUint32(p + 42, true);
+    const nombre = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + largoNombre));
+    assert.equal(v.getUint32(local, true), 0x04034b50);
+    const inicio = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    archivos[nombre] = new TextDecoder().decode(bytes.subarray(inicio, inicio + tam));
+    p += 46 + largoNombre;
+  }
+  return archivos;
+}
+
+async function docxDescargado(w) {
+  const bytes = new Uint8Array(await new Promise(r => { const f = new w.FileReader(); f.onload = () => r(f.result); f.readAsArrayBuffer(w.__blob); }));
+  const archivos = leerZip(bytes);
+  for (const [nombre, texto] of Object.entries(archivos)) {
+    const doc = new w.DOMParser().parseFromString(texto, 'application/xml');
+    assert.equal(doc.getElementsByTagName('parsererror').length, 0, nombre + ' es XML válido');
+  }
+  return archivos;
+}
+
+test('Word: la ficha sale como .docx de verdad (ZIP con XML válido), con su estética', async () => {
+  const { w, d, buscar } = await abrirWeb();
+  await buscar('sacerdocio');
+  w.descargarFicha();
+  const enlace = d.querySelector('#barra-descarga a');
+  assert.equal(enlace.getAttribute('download'), 'Augustinus - Sacerdocio.docx');
+  assert.equal(w.__blob.type, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+  const a = await docxDescargado(w);
+  for (const f of ['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/styles.xml', 'word/settings.xml', 'word/footer1.xml', 'docProps/core.xml']) {
+    assert.ok(a[f], 'lleva ' + f);
+  }
+  const doc = a['word/document.xml'];
+  assert.match(doc, /<w:pStyle w:val="Title"\/><\/w:pPr><w:r><w:t xml:space="preserve">Sacerdocio<\/w:t>/);
+  assert.match(doc, /<w:shd w:val="clear" w:color="auto" w:fill="FFFAF0"\/>/, 'recuadro de la síntesis');
+  assert.match(doc, /<w:position w:val="6"\/><\/w:rPr><w:t xml:space="preserve">1, 2<\/w:t>/, "citas voladas");
+  assert.match(doc, /Faltan pasajes sobre el sacerdocio de los obispos/);
+  assert.match(doc, /Dónde lo dice · 3 pasajes citados/);
+  assert.match(doc, /Cristo es a la vez sacerdote y sacrificio\./);
+  assert.ok(!/fill="FBF5E6"/.test(doc) && !/<w:background/.test(doc), 'página blanca');
+  assert.match(a['word/settings.xml'], /compatibilityMode" w:uri="http:\/\/schemas.microsoft.com\/office\/word" w:val="15"/, 'sin «modo de compatibilidad»');
+  assert.match(a['word/styles.xml'], /Palatino Linotype/);
+  assert.match(a['word/styles.xml'], /<w:lang w:val="es-ES"\/>/);
+  assert.match(a['word/footer1.xml'], /PAGE/);
+
+  // El texto copiado también se puede bajar en Word.
+  w.copiarFicha();
+  await espera(10);
+  assert.match(d.querySelector('#barra-descarga a').getAttribute('download'), /\.docx$/);
+  assert.match((await docxDescargado(w))['word/document.xml'], /SACERDOCIO/);
+});
+
+const ESTUDIO_V2 = { estado: 'hecho', hecho: Date.now(), nombre: 'Sacerdocio', descripcion: 'd', terminos: ['sacerdocio'],
+  estudio: { version: 2, tesis: 'Cristo es el único sacerdote & los fieles <participan>.', introduccion: 'Introducción.', conclusion: 'Conclusión.',
+    vectores: true, modelo: 'gemini-3.5-flash', uso: { llamadas: 30, entrada: 250000, salida: 90000 },
+    capitulos: [
+      { titulo: 'Cristo, único sacerdote', puente: 'Se empieza por Cristo.', claves: [7],
+        apartados: [{ titulo: 'Sacerdote y víctima', texto: 'Primer párrafo [7].\n\nSegundo [7, 9].' }, { titulo: 'Melquisedec', texto: 'Orden [9].' }],
+        lecturas: [{ n: 7, titulo: 'Sacerdote y sacrificio', texto: 'Lectura atenta [7].' }] },
+      { titulo: 'El pueblo sacerdotal', apartados: [{ titulo: 'Miembros', texto: 'Los fieles [9].' }], lecturas: [], claves: [] }],
+    relaciones: { texto: 'Se relaciona con la gracia.', entradas: ['Gracia'] },
+    glosario: [{ termino: 'Sacerdos', sentido: 'El que ofrece.' }],
+    biblia: [{ cita: 'Heb 7,17', n: [9] }] },
+  pasajes: [{ n: 7, id: 70, obra: 2, orden: 40, titulo: 'Sermones', categoria: 'Homiléticas', seccion: 'Sermón 1', numero: '', texto: 'Texto siete sobre el sacerdocio.' },
+    { n: 9, id: 90, obra: 2, orden: 41, titulo: 'Sermones', categoria: 'Homiléticas', seccion: 'Sermón 2', numero: '', texto: 'Texto nueve.' }] };
+
+test('estudio a fondo (nuevo): tesis, subapartados, lectura atenta, relaciones, glosario y textos bíblicos, en la web y en Word', async () => {
+  const { w, d, buscar } = await abrirWeb({ estudio: ESTUDIO_V2 });
+  await buscar('sacerdocio');
+  d.querySelectorAll('#resultado .segmentos button')[1].click();
+  await espera(40);
+  const r = d.getElementById('resultado');
+  assert.deepEqual([...r.querySelectorAll('.sintesis h2')].map(h => h.textContent),
+    ['Introducción', '1. Cristo, único sacerdote', '2. El pueblo sacerdotal', 'Relaciones con otros conceptos', 'Conclusión', 'Glosario', 'Textos bíblicos comentados']);
+  assert.deepEqual([...r.querySelectorAll('.sintesis h3')].map(h => h.textContent), ['1.1 Sacerdote y víctima', '1.2 Melquisedec', 'Lectura atenta', '2.1 Miembros']);
+  assert.ok(r.querySelector('.lectura-atenta button.cita'));
+  assert.match(r.textContent, /Cristo es el único sacerdote & los fieles <participan>\./, 'la tesis, escapada');
+  assert.ok(r.querySelector('.chips.relacionados .chip'), 'las entradas relacionadas se pueden abrir');
+  assert.ok(!/llamadas/.test(r.textContent), 'el gasto solo lo ve el propietario');
+
+  w.descargarEstudio();
+  assert.equal(d.querySelector('#barra-descarga a').getAttribute('download'), 'Augustinus - Sacerdocio (estudio).docx');
+  const doc = (await docxDescargado(w))['word/document.xml'];
+  assert.match(doc, /Cristo es el único sacerdote &amp; los fieles &lt;participan&gt;\./);
+  for (const t of ['Índice', 'Introducción', '1.1  Sacerdote y víctima', 'Lectura atenta', 'Relaciones con otros conceptos', 'Ver también: ',
+    'Glosario', 'Sacerdos. ', 'Textos bíblicos comentados', 'Heb 7,17', 'Textos citados · 2', 'Texto siete sobre el sacerdocio.']) {
+    assert.ok(doc.includes('>' + t + '<'), 'el Word lleva «' + t + '»');
+  }
+  assert.match(doc, /<w:pStyle w:val="Heading1"\/><\/w:pPr><w:r><w:t xml:space="preserve">1\. Cristo, único sacerdote/, 'capítulos como títulos de Word (panel de navegación)');
+  assert.match(doc, /<w:br w:type="page"\/>/);
 });

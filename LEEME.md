@@ -69,6 +69,8 @@ npm run vectores
 ```
 **Sin dejar el ordenador encendido:** si subes el proyecto a GitHub (paso 10), GitHub lo hace por ti. En el repositorio, ve a **Settings › Secrets and variables › Actions** y añade dos secretos, `NEON_URL` y `GEMINI_API_KEY`. Después, en **Actions › Vectores › Run workflow**, lánzalo. También se lanza solo cada noche hasta que estén todos.
 
+**Más rápido (recomendado):** crea un segundo proyecto en Google Cloud con facturación, saca allí una clave de Gemini y ponla en `.env` como `GEMINI_API_KEY_VECTORES` (y, si lo haces con GitHub, como secreto con ese nombre). `npm run vectores` usará esa clave, 100 párrafos por petición, y terminará en unos 15–30 minutos por unos 2–3 $ una sola vez. Tu `GEMINI_API_KEY` de siempre sigue en el nivel gratuito para las fichas y los estudios. Pon un límite de presupuesto (p. ej. 5 €) en ese proyecto.
+
 Calcula con Gemini un vector por párrafo, 50 en cada petición. Se puede parar con Ctrl+C y repetir cuando quieras. Si Gemini dice que se ha acabado la cuota del día, sigue al día siguiente. Las fichas funcionan sin vectores, pero salen mejores con ellos.
 
 ### 6. Crea el proyecto de Apps Script
@@ -150,10 +152,21 @@ En el Panel ves el avance («118 de 400 hechas»), los errores (con «Reintentar
 **Vectores y «Rehacer»:** mientras haya menos del 95 % de párrafos con vector, las fichas eligen los párrafos solo por palabras, porque con pocos vectores solo saldrían las obras ya vectorizadas. Cuando se llegue, la búsqueda por significado se activa sola, y el botón **«Rehacer las hechas sin vectores»** las vuelve a escribir. Cada ficha conserva su entrada y sus términos, y los lectores ven la versión anterior hasta que está la nueva.
 
 ## Estudio a fondo
-Desarrolla al máximo una entrada que ya tiene ficha: un estudio de 8–15 páginas, con índice, introducción, un capítulo por aspecto y conclusión. Cada capítulo hace su propia búsqueda de párrafos y cita [n]; los textos citados van al final, agrupados por obra.
-- **Lo pides tú:** desde la ficha, con el botón «Estudio a fondo», o desde el Panel (botón «Estudio» en cada ficha). Se prepara en segundo plano en 10–20 minutos (lo hace `procesarCola` cada 5 minutos, por pasos, antes que las fichas del lote). Tope: 10 al día (`AUGUSTINUS_ESTUDIOS_DIA`).
-- **Lo leen todos:** en la ficha aparece la pestaña «Ficha | Estudio a fondo». También se descarga en Word.
-- **Al rehacerlo,** los lectores siguen viendo el anterior hasta que está el nuevo. Con vectores, cada capítulo también busca por significado.
+Desarrolla al máximo una entrada que ya tiene ficha, sin límite de páginas pero con un hilo conductor. Se hace por pasos (una llamada a Gemini cada uno, unas 25–40 en total) y cada paso se guarda:
+1. **Mapa:** Gemini lee unos 150 párrafos y anota lo que hay de verdad en ellos (definiciones, distinciones, vocabulario latino, textos bíblicos, adversarios, tensiones, evolución).
+2. **Tesis e índice:** una tesis que hace de hilo conductor y 5–10 capítulos con 2–4 subapartados, según el material.
+3. **Capítulos:** cada uno busca sus propios párrafos (unos 70, como mucho 6 por obra) y se escribe un subapartado por paso, sabiendo la tesis y lo ya escrito. Al final de cada capítulo, la **lectura atenta** de sus 2–4 textos clave.
+4. **Relaciones** con otras entradas del diccionario (se pueden abrir desde el estudio).
+5. **Revisión:** puentes entre capítulos y arreglos de repeticiones o contradicciones.
+6. **Cierre:** introducción, conclusión, glosario y textos bíblicos comentados. Entonces se publica.
+
+- **Lo pides tú:** desde la ficha («Estudio a fondo») o desde el Panel («Estudio»). Lo hace `procesarCola` cada 5 minutos, antes que las fichas del lote. Suele tardar entre media hora y unas horas. Tope: 3 empezados al día (`AUGUSTINUS_ESTUDIOS_DIA`).
+- **Cuota de Gemini:** si se acaba, espera (15 min o 3 h) y sigue solo donde lo dejó. Si falla 3 veces seguidas queda en «error»; «Reintentar» en el Panel sigue desde lo ya hecho.
+- **Modelo:** `gemini-3.5-flash` por defecto (tiene nivel gratuito). Se cambia con la propiedad `AUGUSTINUS_MODELO_ESTUDIO` (p. ej. `gemini-3.1-pro-preview`, de pago). Al pie del estudio, solo tú ves cuántas llamadas y tokens ha gastado.
+- **Lo leen todos:** pestaña «Ficha | Estudio a fondo». Al rehacerlo, los lectores siguen viendo el anterior hasta que está el nuevo.
+
+## Word
+«Descargar en Word» crea un `.docx` de verdad en el propio navegador (`Docx.html`, sin librerías ni servidor): página blanca, Palatino, acentos ocre, la síntesis en su recuadro, citas voladas, pasajes numerados por obra y número de página al pie. Los capítulos son títulos de Word, así que salen en el panel de navegación.
 
 ## Logo
 `logo.svg` y `logo.png` son el logo de Augustinus: corazón con llama atravesado por una flecha sobre un libro abierto, el emblema agustiniano. El de la cabecera de la web ya está dentro de `Index.html`. Si quieres que también salga en la pestaña del navegador y en el icono del móvil, sube `logo.png` a un sitio público y pon su dirección en la propiedad `AUGUSTINUS_LOGO_URL`.

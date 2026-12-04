@@ -565,7 +565,7 @@ const ACCIONES = {
   estudio(b) {
     return ejecutar(b, async () => {
       await api('panelPedirEstudio', b.dataset.clave);
-      tostada('Estudio a fondo en marcha (10–20 min)');
+      tostada('Estudio a fondo en marcha: se hace solo, por pasos');
       await cargarDiccionario(true);
     });
   },
@@ -639,7 +639,7 @@ function htmlLote(c) {
   const estudios = (c.estudios || []).filter(e => e.estado !== 'hecho' || !e.publicado);
   if (estudios.length) {
     const etiqueta = e => e.estado === 'error' ? 'error: ' + e.error
-      : e.estado === 'hecho' ? 'hecho' : e.pasos ? 'capítulo ' + Math.min(e.paso + 1, e.pasos) + ' de ' + e.pasos : 'en cola';
+      : e.estado === 'hecho' ? 'hecho' : e.pasos ? 'paso ' + Math.min(e.paso + 1, e.pasos) + ' de ' + e.pasos : 'en cola';
     h += '<div class="titulo-mini" style="margin-top:0">Estudios a fondo</div>' + estudios.map(e =>
       '<div class="rank"><span class="t">' + esc(e.nombre) + '<span class="nota"> · ' + esc(etiqueta(e)) + '</span></span>' +
       (e.estado === 'error' ? '<button class="btn sec peq" data-accion="estudio" data-clave="' + esc(e.clave) + '">Reintentar</button>' : '') + '</div>').join('') +

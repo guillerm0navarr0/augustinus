@@ -67,16 +67,29 @@ export function geminiFalso(registro, { concepto = CONCEPTO_SACERDOCIO } = {}) {
     let respuesta;
     const buscada = (prompt.match(/Entrada buscada: «([^»]*)»/) || [])[1];
     if (buscada === 'Fallo') return { getResponseCode: () => 500, getContentText: () => '{"error":"interno"}' };
-    if (/ESTUDIO A FONDO/.test(prompt)) respuesta = { aspectos: [
-      { titulo: 'Cristo, único sacerdote', descripcion: 'Cristo sacerdote y víctima', terminos: ['Cristo', 'sacrificio', 'ofreció'] },
-      { titulo: 'El pueblo sacerdotal', descripcion: 'los fieles', terminos: ['fieles', 'miembros', 'ungidos'] },
+    const nums = [...prompt.matchAll(/^\[(\d+)\]/gm)].map(m => Number(m[1]));
+    if (/haz el MAPA del concepto/.test(prompt)) respuesta = {
+      definiciones: ['Mediación de Cristo'], distinciones: ['sacerdote y víctima'], latin: [{ termino: 'sacerdos', sentido: 'el que ofrece' }, { termino: '' }],
+      biblia: ['Heb 7,17'], adversarios: [], tensiones: ['sacerdocio común y ministerio'], evolucion: '', relacionados: ['Sacrificio'], aspectos: ['Cristo', 'fieles'] };
+    else if (/Vas a dirigir un ESTUDIO A FONDO/.test(prompt)) respuesta = { tesis: 'Cristo es el único sacerdote [1] y los fieles participan de él.', capitulos: [
+      { titulo: 'Cristo, único sacerdote', descripcion: 'Cristo sacerdote y víctima', terminos: ['Cristo', 'sacrificio', 'ofreció'],
+        subapartados: [{ titulo: 'Sacerdote y víctima', foco: 'a' }, { titulo: 'Según el orden de Melquisedec', foco: 'b' }] },
+      { titulo: 'El pueblo sacerdotal', descripcion: 'los fieles', terminos: ['fieles', 'miembros', 'ungidos'], subapartados: [{ titulo: 'Miembros del único Sacerdote' }] },
       { titulo: 'El ministerio', descripcion: 'obispos', terminos: ['obispo', 'oficio'] },
       { titulo: '' }] };
-    else if (/Escribes el capítulo/.test(prompt)) {
-      const nums = [...prompt.matchAll(/^\[(\d+)\]/gm)].map(m => Number(m[1]));
-      respuesta = { texto: 'Primer párrafo del capítulo [' + nums[0] + '].\n\nSegundo párrafo [' + nums.slice(0, 2).join(', ') + '] y uno falso [999].', claves: [nums[0], 999] };
-    }
-    else if (/Has escrito un estudio a fondo/.test(prompt)) respuesta = { introduccion: 'Introducción [3].\n\nSegundo párrafo.', conclusion: 'Conclusión.' };
+    else if (/AHORA escribes el subapartado/.test(prompt)) respuesta = {
+      texto: 'Primer párrafo del apartado, que explica el sentido [' + nums[0] + '].\n\nSegundo párrafo [' + nums.slice(0, 2).join(', ') + '] y uno falso [999].',
+      resumen: 'Se explica el sentido [' + nums[0] + '].', claves: [nums[0], 999], biblia: [{ cita: 'Heb 7,17', n: [nums[0], 999] }, { cita: 'Inventada 1,1', n: [999] }] };
+    else if (/LECTURA ATENTA/.test(prompt)) respuesta = { lecturas: [
+      { n: nums[0], titulo: 'Sacerdote y sacrificio', texto: 'Lectura del texto [' + nums[0] + '] con una cita falsa [999].' },
+      { n: 999, titulo: 'Inventada', texto: 'No existe.' }] };
+    else if (/«Relaciones con otros conceptos»/.test(prompt)) respuesta = { texto: 'Se relaciona con el sacrificio [3].', entradas: ['Gracia', 'No existe'] };
+    else if (/Eres el editor/.test(prompt)) respuesta = {
+      puentes: [{ capitulo: 1, texto: 'Puente del primer capítulo [2].' }, { capitulo: 9, texto: 'No hay capítulo 9.' }],
+      cambios: [{ donde: 'C1.1', buscar: 'Primer párrafo del apartado, que explica el sentido', reemplazar: 'Primer párrafo ya revisado, que explica el sentido [999]' },
+        { donde: 'C1.1', buscar: 'un fragmento que no está en el borrador', reemplazar: 'X' }] };
+    else if (/Has escrito un ESTUDIO A FONDO/.test(prompt)) respuesta = { introduccion: 'Introducción [3].\n\nSegundo párrafo.', conclusion: 'Conclusión.',
+      glosario: [{ termino: 'Sacerdos', sentido: 'El que ofrece el sacrificio [2].' }, { termino: 'Sin sentido' }] };
     else if (/Prepara la lista de entradas/.test(prompt)) respuesta = ['Gracia', 'Sacerdocio', 'Caridad', 'caridad', 'Tiempo'];
     else if (buscada !== undefined && /sacerd/i.test(buscada)) respuesta = concepto;
     else if (buscada !== undefined) {
@@ -98,7 +111,8 @@ export function geminiFalso(registro, { concepto = CONCEPTO_SACERDOCIO } = {}) {
     }
     return {
       getResponseCode: () => 200,
-      getContentText: () => JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(respuesta) }] } }] })
+      getContentText: () => JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(respuesta) }] } }],
+        usageMetadata: { promptTokenCount: prompt.length, candidatesTokenCount: 100, thoughtsTokenCount: 50 } })
     };
   };
 }

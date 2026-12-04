@@ -4,6 +4,12 @@
 //   npm run vectores
 //   npm run vectores -- --max 2000     solo 2000 párrafos en esta tanda
 //   npm run vectores -- --pausa 1500   milisegundos entre lotes (por defecto 700)
+//   npm run vectores -- --lote 100     párrafos por petición (máximo 100; por defecto 50)
+//
+// Clave: si existe GEMINI_API_KEY_VECTORES (una clave de un proyecto de Google Cloud CON facturación),
+// se usa esa; si no, GEMINI_API_KEY. Así la clave gratuita de siempre sigue siendo gratuita para las
+// fichas y los estudios, y los vectores (unos 13 millones de tokens, ~2–3 $ una sola vez) se pagan aparte.
+// Con la clave de pago no hay límite diario: los 52.830 párrafos tardan unos 15–30 minutos.
 import { fileURLToPath } from 'node:url';
 import { entorno, necesito, crearNeon } from '../herramientas/neon.mjs';
 
@@ -100,8 +106,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const env = entorno();
   vectores({
     neon: crearNeon(necesito(env, 'NEON_URL', 'cadena de conexión de tu proyecto de Neon')),
-    clave: necesito(env, 'GEMINI_API_KEY', 'tu clave de Gemini, la misma de SAPIENTIA'),
+    clave: env.GEMINI_API_KEY_VECTORES || necesito(env, 'GEMINI_API_KEY', 'tu clave de Gemini, la misma de SAPIENTIA'),
     modelo: env.AUGUSTINUS_MODELO_EMBEDDING || 'gemini-embedding-2',
-    max: num('--max', Infinity), pausa: num('--pausa', 700)
+    max: num('--max', Infinity), pausa: num('--pausa', env.GEMINI_API_KEY_VECTORES ? 200 : 700),
+    lote: Math.min(100, num('--lote', env.GEMINI_API_KEY_VECTORES ? 100 : 50))
   }).catch(e => { console.error('\n✖ ' + e.message + '\n'); process.exit(1); });
 }

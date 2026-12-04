@@ -2,7 +2,7 @@
 # Se lanza solo cada día a las 03:17 (hora de Madrid, aprox.) y también a mano:
 #   GitHub › tu repositorio › Actions › «Vectores» › Run workflow
 # Necesita dos secretos (Settings › Secrets and variables › Actions › New repository secret):
-#   NEON_URL y GEMINI_API_KEY
+#   NEON_URL y GEMINI_API_KEY (y, si quieres pagar los vectores aparte, GEMINI_API_KEY_VECTORES)
 # Cuando todos los párrafos tienen vector, cada ejecución termina en segundos sin hacer nada.
 name: Vectores
 
@@ -30,3 +30,4 @@ jobs:
         env:
           NEON_URL: ${{ secrets.NEON_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_VECTORES: ${{ secrets.GEMINI_API_KEY_VECTORES }}

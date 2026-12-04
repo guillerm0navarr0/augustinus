@@ -1,0 +1,231 @@
+<!-- ============================================================
+     AUGUSTINUS · WORD (.docx de verdad, hecho en el navegador)
+     Se inserta en Index.html con incluir_('Docx'). No usa librerías ni pasa nada por el servidor:
+     escribe el XML de Word (WordprocessingML) y lo empaqueta en un ZIP, que es lo que es un .docx.
+
+     DOCX.crear(bloques, { titulo }) → Uint8Array con el archivo. Cada bloque es un objeto:
+       { t: 'etiqueta' | 'titulo' | 'h1' | 'h2' | 'h3' | 'seccion' | 'p' | 'resumen' | 'descripcion' |
+            'terminos' | 'nota' | 'limites' | 'indice' | 'indice2' | 'glosa', texto, citas }
+         texto: cadena (los [n] se vuelven números volados en ocre si citas = true)
+                o lista de trozos [{ texto, negrita, cursiva }]
+       { t: 'caja', bloques: [...] }           recuadro con fondo, como la síntesis de la web
+       { t: 'pasaje', n, ref, texto }          pasaje numerado, como en «Dónde lo dice»
+       { t: 'salto' }                          salto de página
+     ============================================================ -->
+<script>
+const DOCX = (() => {
+  // Estética de la web (pergamino), con la página en blanco.
+  const C = { tinta: '2B2118', suave: '76664F', linea: 'E4D6B5', acento: '8A5A12', acento2: '6F4510',
+    claro: 'F3E5C0', tarjeta: 'FFFAF0', borde: 'DCC794', aviso: '8A4F0C', avisoClaro: 'FBEFD9' };
+  const SERIF = 'Palatino Linotype', SANS = 'Calibri';
+  const ANCHO = 9184; // ancho útil de la página en twips (A4 con márgenes de 2,4 cm)
+
+  const xml = s => String(s == null ? '' : s)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function run(texto, f) {
+    f = f || {};
+    const pr = (f.negrita ? '<w:b/>' : '') + (f.cursiva ? '<w:i/>' : '') +
+      (f.sans ? '<w:rFonts w:ascii="' + SANS + '" w:hAnsi="' + SANS + '" w:cs="' + SANS + '"/>' : '') +
+      (f.color ? '<w:color w:val="' + f.color + '"/>' : '') + (f.tam ? '<w:sz w:val="' + f.tam + '"/><w:szCs w:val="' + f.tam + '"/>' : '') +
+      (f.volado ? '<w:position w:val="6"/>' : '');
+    return String(texto).split('\n').map((linea, i) =>
+      (i ? '<w:r><w:br/></w:r>' : '') + (linea ? '<w:r>' + (pr ? '<w:rPr>' + pr + '</w:rPr>' : '') +
+        '<w:t xml:space="preserve">' + xml(linea) + '</w:t></w:r>' : '')).join('');
+  }
+
+  /* Texto con [3] o [3, 12] → números volados en ocre. */
+  function runs(texto, citas) {
+    if (Array.isArray(texto)) return texto.map(x => runs1(x.texto, citas, x)).join('');
+    return runs1(texto, citas, {});
+  }
+  function runs1(texto, citas, f) {
+    texto = String(texto == null ? '' : texto);
+    if (!citas) return run(texto, f);
+    let h = '', ultimo = 0;
+    texto.replace(/\s*\[(\d+(?:\s*,\s*\d+)*)\]/g, (m, g, pos) => {
+      h += run(texto.slice(ultimo, pos), f) + run(g.replace(/\s*,\s*/g, ', '), { negrita: true, sans: true, color: C.acento, volado: true, tam: 14 });
+      ultimo = pos + m.length;
+      return m;
+    });
+    return h + run(texto.slice(ultimo), f);
+  }
+
+  const ESTILO = { titulo: 'Title', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', seccion: 'Seccion', etiqueta: 'Etiqueta',
+    p: null, resumen: 'Resumen', descripcion: 'Descripcion', terminos: 'Terminos', nota: 'Nota', limites: 'Limites',
+    indice: 'Indice', indice2: 'Indice2', glosa: 'Glosa', ref: 'Ref', texto: 'TextoPasaje' };
+
+  function parrafo(b) {
+    const estilo = ESTILO[b.t] === undefined ? null : ESTILO[b.t];
+    return '<w:p>' + (estilo ? '<w:pPr><w:pStyle w:val="' + estilo + '"/></w:pPr>' : '') + runs(b.texto, b.citas) + '</w:p>';
+  }
+
+  function caja(b) {
+    const borde = t => '<w:' + t + ' w:val="single" w:sz="8" w:space="0" w:color="' + C.borde + '"/>';
+    const dentro = (b.bloques || []).map(bloque).join('') || '<w:p/>';
+    return '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>' +
+      '<w:tblBorders>' + ['top', 'left', 'bottom', 'right'].map(borde).join('') + '</w:tblBorders>' +
+      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="220" w:type="dxa"/><w:left w:w="280" w:type="dxa"/>' +
+      '<w:bottom w:w="120" w:type="dxa"/><w:right w:w="280" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="' + ANCHO + '"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="' + ANCHO + '" w:type="dxa"/>' +
+      '<w:shd w:val="clear" w:color="auto" w:fill="' + C.tarjeta + '"/></w:tcPr>' + dentro + '</w:tc></w:tr></w:tbl>' +
+      '<w:p><w:pPr><w:spacing w:before="0" w:after="120"/></w:pPr></w:p>';
+  }
+
+  function pasaje(b) {
+    const arriba = '<w:tcBorders><w:top w:val="single" w:sz="6" w:space="0" w:color="' + C.linea + '"/></w:tcBorders>';
+    const ancho1 = 620;
+    return '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/>' +
+      '<w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="' + ancho1 + '"/><w:gridCol w:w="' + (ANCHO - ancho1) + '"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>' +
+      '<w:tc><w:tcPr><w:tcW w:w="' + ancho1 + '" w:type="dxa"/>' + arriba + '</w:tcPr>' +
+      '<w:p><w:pPr><w:pStyle w:val="NumeroPasaje"/></w:pPr>' + run(String(b.n), {}) + '</w:p></w:tc>' +
+      '<w:tc><w:tcPr><w:tcW w:w="' + (ANCHO - ancho1) + '" w:type="dxa"/>' + arriba + '</w:tcPr>' +
+      (b.ref ? parrafo({ t: 'ref', texto: b.ref }) : '') + parrafo({ t: 'texto', texto: b.texto }) + '</w:tc></w:tr></w:tbl>';
+  }
+
+  function bloque(b) {
+    if (!b) return '';
+    if (b.t === 'caja') return caja(b);
+    if (b.t === 'pasaje') return pasaje(b);
+    if (b.t === 'salto') return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    return parrafo(b);
+  }
+
+  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+
+  function documento(bloques) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ' + NS + '><w:body>' +
+      bloques.map(bloque).join('') + '<w:p/>' +
+      '<w:sectPr><w:footerReference w:type="default" r:id="rIdPie"/>' +
+      '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1247" w:right="1361" w:bottom="1247" w:left="1361" w:header="709" w:footer="567" w:gutter="0"/>' +
+      '</w:sectPr></w:body></w:document>';
+  }
+
+  function pie(titulo) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ' + NS + '><w:p><w:pPr><w:pStyle w:val="Pie"/></w:pPr>' +
+      run(titulo + '  ·  ', {}) + '<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>';
+  }
+
+  function estilos() {
+    const fuente = f => '<w:rFonts w:ascii="' + f + '" w:hAnsi="' + f + '" w:cs="' + f + '"/>';
+    const est = (id, nombre, ppr, rpr, extra) => '<w:style w:type="paragraph" w:styleId="' + id + '"' + (id === 'Normal' ? ' w:default="1"' : '') + '>' +
+      '<w:name w:val="' + nombre + '"/>' + (id !== 'Normal' ? '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/>' : '') + (extra || '') +
+      '<w:qFormat/><w:pPr>' + (ppr || '') + '</w:pPr><w:rPr>' + (rpr || '') + '</w:rPr></w:style>';
+    const tam = n => '<w:sz w:val="' + n + '"/><w:szCs w:val="' + n + '"/>';
+    const color = c => '<w:color w:val="' + c + '"/>';
+    const esp = (antes, despues) => '<w:spacing w:before="' + antes + '" w:after="' + despues + '"/>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:docDefaults><w:rPrDefault><w:rPr>' + fuente(SERIF) + tam(24) + color(C.tinta) + '<w:lang w:val="es-ES"/></w:rPr></w:rPrDefault>' +
+      '<w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="160" w:line="348" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+      est('Normal', 'Normal', '<w:jc w:val="both"/>', '') +
+      est('Title', 'Title', esp(0, 120) + '<w:spacing w:line="276" w:lineRule="auto"/><w:jc w:val="left"/>', tam(52) + color(C.tinta)) +
+      est('Heading1', 'heading 1', '<w:keepNext/><w:keepLines/>' + esp(420, 120) + '<w:jc w:val="left"/><w:outlineLvl w:val="0"/>', '<w:b/>' + tam(32) + color(C.acento2)) +
+      est('Heading2', 'heading 2', '<w:keepNext/><w:keepLines/>' + esp(280, 80) + '<w:jc w:val="left"/><w:outlineLvl w:val="1"/>', '<w:b/>' + tam(26) + color(C.tinta)) +
+      est('Heading3', 'heading 3', '<w:keepNext/><w:keepLines/>' + esp(220, 60) + '<w:jc w:val="left"/><w:outlineLvl w:val="2"/>', '<w:i/>' + tam(24) + color(C.acento)) +
+      est('Seccion', 'Sección', '<w:keepNext/>' + esp(440, 140) + '<w:jc w:val="left"/><w:outlineLvl w:val="0"/>' +
+        '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="3" w:color="' + C.linea + '"/></w:pBdr>',
+        fuente(SANS) + '<w:b/><w:caps/><w:spacing w:val="20"/>' + tam(20) + color(C.suave)) +
+      est('Etiqueta', 'Etiqueta', esp(0, 40) + '<w:jc w:val="left"/>', fuente(SANS) + '<w:b/><w:caps/><w:spacing w:val="30"/>' + tam(17) + color(C.acento)) +
+      est('Descripcion', 'Descripción', '<w:jc w:val="left"/>', '<w:i/>' + color(C.suave)) +
+      est('Terminos', 'Términos', '<w:jc w:val="left"/>', fuente(SANS) + tam(18) + color(C.suave)) +
+      est('Resumen', 'Resumen', '', tam(26)) +
+      est('Limites', 'Límites', '<w:shd w:val="clear" w:color="auto" w:fill="' + C.avisoClaro + '"/>', fuente(SANS) + tam(19) + color(C.aviso)) +
+      est('Nota', 'Nota', esp(400, 0) + '<w:jc w:val="center"/>', fuente(SANS) + tam(18) + color(C.suave)) +
+      est('Indice', 'Índice 1', esp(0, 40) + '<w:jc w:val="left"/>', '') +
+      est('Indice2', 'Índice 2', esp(0, 20) + '<w:ind w:left="400"/><w:jc w:val="left"/>', tam(21) + color(C.suave)) +
+      est('Glosa', 'Glosario', esp(0, 100) + '<w:ind w:left="400" w:hanging="400"/>', tam(22)) +
+      est('Ref', 'Referencia', esp(0, 40) + '<w:jc w:val="left"/>', fuente(SANS) + tam(18) + color(C.suave)) +
+      est('TextoPasaje', 'Texto del pasaje', esp(0, 60), tam(23)) +
+      est('NumeroPasaje', 'Número del pasaje', esp(0, 0) + '<w:jc w:val="center"/><w:shd w:val="clear" w:color="auto" w:fill="' + C.claro + '"/>',
+        fuente(SANS) + '<w:b/>' + tam(18) + color(C.acento)) +
+      est('Pie', 'footer', esp(0, 0) + '<w:jc w:val="center"/>', fuente(SANS) + tam(16) + color(C.suave)) +
+      '</w:styles>';
+  }
+
+  function archivos(bloques, titulo) {
+    const fecha = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    return [
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
+        '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'],
+      ['docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+        '<dc:title>' + xml(titulo) + '</dc:title><dc:creator>Augustinus</dc:creator><dc:language>es-ES</dc:language>' +
+        '<dcterms:created xsi:type="dcterms:W3CDTF">' + fecha + '</dcterms:created></cp:coreProperties>'],
+      ['word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rIdEstilos" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '<Relationship Id="rIdAjustes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
+        '<Relationship Id="rIdPie" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>'],
+      ['word/settings.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        '<w:defaultTabStop w:val="708"/><w:characterSpacingControl w:val="doNotCompress"/>' +
+        '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'],
+      ['word/styles.xml', estilos()],
+      ['word/footer1.xml', pie(titulo)],
+      ['word/document.xml', documento(bloques)]
+    ];
+  }
+
+  /* ---------- ZIP sin comprimir (método «store»): Word lo abre sin problema ---------- */
+  const TABLA = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(datos) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < datos.length; i++) c = TABLA[(c ^ datos[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function zip(entradas) {
+    const cod = new TextEncoder();
+    const d = new Date();
+    const hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dia = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const partes = [], central = [];
+    let desplazamiento = 0;
+
+    entradas.forEach(([nombre, texto]) => {
+      const n = cod.encode(nombre), datos = cod.encode(texto), crc = crc32(datos);
+      const local = new DataView(new ArrayBuffer(30));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, hora, 2], [12, dia, 2], [14, crc, 4],
+        [18, datos.length, 4], [22, datos.length, 4], [26, n.length, 2], [28, 0, 2]]
+        .forEach(([p, v, l]) => (l === 4 ? local.setUint32(p, v, true) : local.setUint16(p, v, true)));
+      const cd = new DataView(new ArrayBuffer(46));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, hora, 2], [14, dia, 2], [16, crc, 4],
+        [20, datos.length, 4], [24, datos.length, 4], [28, n.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4],
+        [42, desplazamiento, 4]].forEach(([p, v, l]) => (l === 4 ? cd.setUint32(p, v, true) : cd.setUint16(p, v, true)));
+      partes.push(new Uint8Array(local.buffer), n, datos);
+      central.push(new Uint8Array(cd.buffer), n);
+      desplazamiento += 30 + n.length + datos.length;
+    });
+
+    const tamCentral = central.reduce((s, x) => s + x.length, 0);
+    const fin = new DataView(new ArrayBuffer(22));
+    [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, entradas.length, 2], [10, entradas.length, 2], [12, tamCentral, 4],
+      [16, desplazamiento, 4], [20, 0, 2]].forEach(([p, v, l]) => (l === 4 ? fin.setUint32(p, v, true) : fin.setUint16(p, v, true)));
+
+    const todo = partes.concat(central, [new Uint8Array(fin.buffer)]);
+    const salida = new Uint8Array(todo.reduce((s, x) => s + x.length, 0));
+    let i = 0;
+    todo.forEach(x => { salida.set(x, i); i += x.length; });
+    return salida;
+  }
+
+  return {
+    TIPO: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    crear: (bloques, opciones) => zip(archivos(bloques || [], (opciones && opciones.titulo) || 'Augustinus')),
+    _documento: documento
+  };
+})();
+</script>

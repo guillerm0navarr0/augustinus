@@ -12,10 +12,12 @@
  *   Ajustes.gs      → configuración (este archivo)
  *   BaseDatos.gs    → conexión con Neon por HTTPS
  *   Diccionario.gs  → fichas, búsqueda y lectura de las obras
+ *   Estudio.gs      → estudio a fondo por pasos (mapa, índice, capítulos, revisión, cierre)
+ *   Cola.gs         → diccionario en lote y procesarCola
  *   Gemini.gs       → peticiones a Gemini (solo propietario)
  *   Hojas.gs        → hoja de cálculo (actividad, sugerencias, solicitudes)
  *   lectura.gs      → web, códigos de acceso, panel y protección. ÚLTIMO.
- *   Index.html, Panel.html, Comun.html
+ *   Index.html, Panel.html, Comun.html, Docx.html (Word .docx en el navegador)
  *
  * PROPIEDADES DEL SCRIPT (Configuración del proyecto › Propiedades del script)
  *   NEON_URL        cadena de conexión de Neon (postgresql://…)
@@ -24,12 +26,13 @@
  *     AUGUSTINUS_MODELO_FICHA   modelo para escribir las fichas (por defecto MODELO_TEXTO)
  *     AUGUSTINUS_FICHAS_DIA     máximo de fichas a mano al día (por defecto 30)
  *     AUGUSTINUS_LOTE_DIA       máximo de fichas del lote al día (por defecto 150)
- *     AUGUSTINUS_ESTUDIOS_DIA   máximo de estudios a fondo al día (por defecto 10)
+ *     AUGUSTINUS_MODELO_ESTUDIO modelo para el estudio a fondo (por defecto MODELO_ESTUDIO)
+ *     AUGUSTINUS_ESTUDIOS_DIA   máximo de estudios a fondo empezados al día (por defecto 3)
  *     AUGUSTINUS_LOGO_URL       PNG para el icono de la pestaña
  */
 
 const AUGUSTINUS = {
-  VERSION: '1.0',
+  VERSION: '1.3',
 
   // Gemini (los mismos modelos que SAPIENTIA)
   API_BASE: 'https://generativelanguage.googleapis.com/v1beta/models/',
@@ -45,9 +48,12 @@ const AUGUSTINUS = {
   CARACTERES_PASAJE: 1100, // de cada párrafo, lo que se manda a Gemini
   FICHAS_DIA: 30,          // fichas a mano (tu código) al día
   LOTE_DIA: 150,           // fichas del lote al día (Panel › Diccionario completo)
-  COBERTURA_VECTORES: 0.95,
-  ESTUDIOS_DIA: 10,        // estudios a fondo al día
-  PASAJES_CAPITULO: 30,    // párrafos que lee Gemini para cada capítulo del estudio // desde qué parte de párrafos con vector se usa la búsqueda por significado
+  COBERTURA_VECTORES: 0.95, // desde qué parte de párrafos con vector se usa la búsqueda por significado
+  ESTUDIOS_DIA: 3,         // estudios a fondo empezados al día (cada uno son unas 25–40 llamadas a Gemini)
+  MODELO_ESTUDIO: 'gemini-3.5-flash', // tiene nivel gratuito; con facturación, mejor gemini-3.1-pro-preview
+  PASAJES_MAPA: 150,       // párrafos que lee Gemini para el mapa del concepto (antes del índice)
+  PASAJES_CAPITULO: 70,    // párrafos que lee Gemini para cada capítulo del estudio
+  POR_OBRA_CAPITULO: 6,    // como mucho, tantos párrafos de una misma obra en un capítulo
 
   // Búsqueda de los lectores (sin Gemini)
   RESULTADOS: 60,
@@ -59,7 +65,7 @@ const AUGUSTINUS = {
 };
 
 // Uso de Gemini en esta ejecución (aparece en el registro).
-const USO_GEMINI_ = { texto: 0, embeddings: 0 };
+const USO_GEMINI_ = { texto: 0, embeddings: 0, tokensEntrada: 0, tokensSalida: 0 };
 let CLAVE_GEMINI_ = null;
 
 function ajustesPropiedades_() {

@@ -318,24 +318,40 @@ test('estudio a fondo: solo lo pides tú, se prepara por pasos, lo leen todos y 
   assert.equal(f0.estudio.publicado, false);
   assert.equal(proyecto().p.ctx.webEstudio(LECTORA, 'sacerdocio').estudio, null);
 
-  // El activador (que instalaste al pedirlo): índice, 3 capítulos y cierre.
+  // El activador (que instalaste al pedirlo): mapa, índice, 4 subapartados + 3 lecturas, relaciones, revisión y cierre.
   const { p: q, gemini: gq } = proyecto();
   q.ctx.__disparadores.push({ funcion: 'procesarCola', id: 'd0' });
   assert.throws(() => q.ctx.procesarCola({ triggerUid: 'otro' }), /propietario/, 'un activador que no es tuyo no pasa');
   const r2 = q.ctx.procesarCola({ triggerUid: 'd0' });
   assert.equal(r2.estudios, 1);
-  const llamadas = gq.filter(g => /:generateContent$/.test(g.url)).length;
-  assert.equal(llamadas, 5, 'índice + 3 capítulos + cierre');
+  const prompts = gq.filter(g => /:generateContent$/.test(g.url));
+  assert.equal(prompts.length, 12, 'mapa + índice + 4 subapartados + 3 lecturas + relaciones + revisión + cierre');
+  assert.ok(prompts.every(g => /gemini-3\.5-flash:generateContent$/.test(g.url)), 'el estudio usa su propio modelo');
+  const segundo = prompts.find(g => /AHORA escribes el subapartado 1\.2/.test(g.cuerpo.contents[0].parts[0].text)).cuerpo.contents[0].parts[0].text;
+  assert.match(segundo, /LO YA ESCRITO[\s\S]*1\.1 Sacerdote y víctima: Se explica el sentido/, 'cada paso sabe lo ya escrito');
+  assert.match(segundo, /Tesis del estudio/);
 
   const e = proyecto().p.ctx.webEstudio(LECTORA, 'sacerdocio');
   assert.equal(e.estado, 'hecho');
   assert.equal(e.nombre, 'Sacerdocio');
-  igual(e.estudio.capitulos.map(c => c.titulo), ['Cristo, único sacerdote', 'El pueblo sacerdotal', 'El ministerio']);
-  assert.ok(!/999/.test(JSON.stringify(e.estudio)), 'la cita inventada se quita');
-  assert.ok(!/\[3\]/.test(e.estudio.introduccion), 'la introducción va sin citas');
+  const d = e.estudio;
+  assert.equal(d.version, 2);
+  igual(d.capitulos.map(c => c.titulo), ['Cristo, único sacerdote', 'El pueblo sacerdotal', 'El ministerio']);
+  igual(d.capitulos.map(c => c.apartados.length), [2, 1, 1], 'un capítulo sin subapartados lleva uno con su título');
+  assert.ok(!/\[1\]/.test(d.tesis), 'la tesis va sin citas');
+  assert.ok(!/999/.test(JSON.stringify(d)), 'las citas inventadas se quitan (texto, lecturas, biblia y revisión)');
+  assert.ok(!/\[3\]/.test(d.introduccion), 'la introducción va sin citas');
+  assert.match(d.capitulos[0].apartados[0].texto, /^Primer párrafo ya revisado/, 'la revisión se aplica');
+  assert.equal(d.capitulos[0].puente, 'Puente del primer capítulo.');
+  assert.equal(d.capitulos[0].lecturas.length, 1, 'la lectura de un pasaje que no es del capítulo se quita');
+  igual(d.relaciones.entradas, ['Gracia'], 'solo entradas que existen');
+  igual(d.glosario.map(g => g.termino), ['Sacerdos']);
+  igual(d.biblia.map(x => x.cita), ['Heb 7,17']);
+  assert.ok(d.uso.llamadas === 12 && d.uso.entrada > 0 && d.uso.salida === 12 * 150, 'cuenta los tokens');
   // Cada [n] citado tiene su párrafo, y los números no se repiten.
   const citados = new Set();
-  e.estudio.capitulos.forEach(c => c.texto.replace(/\[([\d,\s]+)\]/g, (m, g) => { g.split(',').forEach(n => citados.add(Number(n))); }));
+  const marcar = t => String(t).replace(/\[([\d,\s]+)\]/g, (m, g) => { g.split(',').forEach(n => citados.add(Number(n))); });
+  d.capitulos.forEach(c => { c.apartados.forEach(a => marcar(a.texto)); c.lecturas.forEach(l => { citados.add(l.n); marcar(l.texto); }); });
   igual([...citados].sort((a, b) => a - b), e.pasajes.map(x => x.n));
   assert.equal(new Set(e.pasajes.map(x => x.id)).size, e.pasajes.length);
 
@@ -347,5 +363,47 @@ test('estudio a fondo: solo lo pides tú, se prepara por pasos, lo leen todos y 
   const e2 = proyecto().p.ctx.webEstudio(LECTORA, 'sacerdocio');
   assert.equal(e2.estado, 'pendiente');
   assert.equal(e2.estudio.capitulos.length, 3);
+  pg.consulta("update estudios set estado = 'hecho', borrador = null");
+});
+
+
+test('estudio a fondo: si se acaba la cuota, espera y sigue donde lo dejó; tras un error, «Reintentar» no empieza de cero', () => {
+  pg.consulta("delete from estudios");
+  proyecto().p.ctx.webPedirEstudio(DUENO, 'sacerdocio');
+
+  // Gemini corta por cuota diaria en la tercera llamada (el primer subapartado).
+  let n = 0;
+  const gem = [];
+  const p = cargarProyecto('app', {
+    propiedades: { LECTURA_INVITADOS: INVITADOS },
+    responder: peticion => {
+      if (/\/sql$/.test(peticion.url)) return pg.responderNeon(peticion);
+      if (/:generateContent$/.test(peticion.url) && ++n === 3) {
+        return { getResponseCode: () => 429, getContentText: () => '{"error":{"message":"Quota exceeded: GenerateRequestsPerDayPerProjectPerModel"}}' };
+      }
+      return geminiFalso(gem)(peticion);
+    }
+  });
+  p.ctx.__disparadores.push({ funcion: 'procesarCola', id: 'd0' });
+  const r = p.ctx.procesarCola({ triggerUid: 'd0' });
+  assert.equal(r.estado, 'cuota diaria de Gemini');
+  const b = pg.consulta("select borrador, estado from estudios where clave = 'sacerdocio'")[0];
+  const borrador = typeof b.borrador === 'string' ? JSON.parse(b.borrador) : b.borrador;
+  assert.equal(b.estado, 'trabajando');
+  assert.ok(borrador.mapa && borrador.plan, 'el mapa y el índice ya están guardados');
+  assert.equal(borrador.paso, 2);
+  assert.ok(borrador.pasos >= 12);
+
+  // Un error (no de cuota) lo deja en «error»; al pedirlo otra vez desde el Panel sigue desde el borrador.
+  pg.consulta("update estudios set estado = 'error'");
+  proyecto().p.ctx.webPedirEstudio(DUENO, 'sacerdocio');
+  const c = pg.consulta("select borrador, estado from estudios where clave = 'sacerdocio'")[0];
+  assert.equal(c.estado, 'pendiente');
+  assert.ok(c.borrador, 'conserva lo hecho');
+
+  const { p: q, gemini } = proyecto();
+  q.ctx.__disparadores.push({ funcion: 'procesarCola', id: 'd0' });
+  assert.equal(q.ctx.procesarCola({ triggerUid: 'd0' }).estudios, 1);
+  assert.equal(gemini.filter(g => /:generateContent$/.test(g.url)).length, 10, 'no repite el mapa ni el índice');
   pg.consulta("update estudios set estado = 'hecho', borrador = null");
 });

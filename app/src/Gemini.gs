@@ -53,6 +53,9 @@ function interpretarRespuestaGemini_(respuesta, comoJson) {
   if (codigo !== 200) throw errorGemini_(codigo, cuerpo);
 
   const datos = JSON.parse(cuerpo);
+  const uso = datos.usageMetadata || {};
+  USO_GEMINI_.tokensEntrada += Number(uso.promptTokenCount || 0);
+  USO_GEMINI_.tokensSalida += Number(uso.candidatesTokenCount || 0) + Number(uso.thoughtsTokenCount || 0);
   const candidato = datos.candidates && datos.candidates[0];
   if (!candidato) {
     throw new Error('Gemini no devolvió ninguna respuesta' + (datos.promptFeedback ? ': ' + JSON.stringify(datos.promptFeedback) : '.'));

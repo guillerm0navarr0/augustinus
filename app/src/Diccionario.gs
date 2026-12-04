@@ -36,8 +36,8 @@ const SQL_ = {
                     from parrafos p join obras o on o.id = p.obra_id where p.id = any(f.pasajes)), '[]'::jsonb))
                 from fichas f where f.clave = (select clave from c)),
       'estudio', (select jsonb_build_object('estado', e.estado, 'publicado', e.publicado is not null, 'hecho', e.hecho,
-                    'paso', coalesce(jsonb_array_length(e.borrador->'capitulos'), 0),
-                    'pasos', coalesce(jsonb_array_length(e.borrador->'plan'), 0))
+                    'paso', coalesce((e.borrador->>'paso')::int, 0),
+                    'pasos', coalesce((e.borrador->>'pasos')::int, 0))
                   from estudios e where e.clave = (select clave from c)),
       'contado', (select count(*) from u)) as j`,
 
